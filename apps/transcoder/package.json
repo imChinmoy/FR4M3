@@ -13,6 +13,7 @@
     "@fr4m3/config": "workspace:*",
     "@fr4m3/contracts": "workspace:*",
     "@fr4m3/db": "workspace:*",
-    "@fr4m3/logger": "workspace:*"
+    "@fr4m3/logger": "workspace:*",
+    "@fr4m3/messaging": "workspace:*"
   }
 }

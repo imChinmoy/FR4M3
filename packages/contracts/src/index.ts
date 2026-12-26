@@ -41,6 +41,12 @@ export {
   type RegisterRequest,
 } from "./internal/auth.js";
 export {
+  videoFinishedNotificationSchema,
+  webhookProcessingCallbackSchema,
+  type VideoFinishedNotification,
+  type WebhookProcessingCallback,
+} from "./internal/notifications.js";
+export {
   createVideoRequestSchema,
   listVideosQuerySchema,
   updateVideoRequestSchema,

@@ -19,9 +19,14 @@
     "@fr4m3/contracts": "workspace:*",
     "@fr4m3/db": "workspace:*",
     "@fr4m3/logger": "workspace:*",
+    "@fr4m3/messaging": "workspace:*",
     "argon2": "^0.41.1",
     "fastify": "^5.2.1",
     "jose": "^5.9.6",
+    "nodemailer": "^6.9.16",
     "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "@types/nodemailer": "^6.4.17"
   }
 }

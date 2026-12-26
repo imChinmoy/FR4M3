@@ -8,6 +8,12 @@ import type { Database } from "@fr4m3/db";
 import type { Logger } from "@fr4m3/logger";
 import { createAdminModule } from "./modules/admin/index.js";
 import { createAuthModule, type AuthModule, type AuthUser } from "./modules/auth/index.js";
+import {
+  createNotificationsModule,
+  type NotificationChannel,
+  type NotificationsModule,
+} from "./modules/notifications/index.js";
+import { createProcessingModule } from "./modules/processing/index.js";
 import { createUploadsModule } from "./modules/uploads/index.js";
 import { createVideosModule } from "./modules/videos/index.js";
 import { createTokenBucketRateLimiter, type RateLimiter } from "./shared/rate-limiter.js";
@@ -23,6 +29,11 @@ export interface ApiAppDependencies {
   db?: Database;
   rateLimiter?: RateLimiter;
   storage?: MediaStorageProvider;
+  notifications?: {
+    channels: readonly NotificationChannel[];
+    webhookSecret?: string;
+    maxAttempts?: number;
+  };
   uploads?: {
     maxUploadSizeBytes: number;
     partSizeBytes: number;
@@ -63,6 +74,7 @@ declare module "fastify" {
 export interface ApiAppHandle {
   app: FastifyInstance;
   auth?: AuthModule;
+  notifications?: NotificationsModule;
 }
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -182,6 +194,7 @@ export async function createApiApp(deps: ApiAppDependencies): Promise<ApiAppHand
   });
 
   let authModule: AuthModule | undefined;
+  let notificationsModule: NotificationsModule | undefined;
   const rateLimiter = deps.rateLimiter ?? createTokenBucketRateLimiter();
 
   await app.register(
@@ -217,6 +230,12 @@ export async function createApiApp(deps: ApiAppDependencies): Promise<ApiAppHand
         });
         await v1.register(videosModule.plugin, { prefix: "/videos" });
 
+        const processingModule = createProcessingModule({
+          db: deps.db,
+          auth: authModule,
+        });
+        await v1.register(processingModule.plugin, { prefix: "/videos" });
+
         if (deps.storage && deps.uploads) {
           const uploadsModule = createUploadsModule({
             db: deps.db,
@@ -228,6 +247,21 @@ export async function createApiApp(deps: ApiAppDependencies): Promise<ApiAppHand
           });
           await v1.register(uploadsModule.plugin, { prefix: "/videos" });
         }
+
+        if (deps.notifications) {
+          notificationsModule = createNotificationsModule({
+            db: deps.db,
+            logger: deps.logger,
+            channels: deps.notifications.channels,
+            ...(deps.notifications.webhookSecret !== undefined
+              ? { webhookSecret: deps.notifications.webhookSecret }
+              : {}),
+            ...(deps.notifications.maxAttempts !== undefined
+              ? { maxAttempts: deps.notifications.maxAttempts }
+              : {}),
+          });
+          await v1.register(notificationsModule.plugin, { prefix: "/webhooks" });
+        }
       }
     },
     { prefix: "/api/v1" },
@@ -236,5 +270,6 @@ export async function createApiApp(deps: ApiAppDependencies): Promise<ApiAppHand
   return {
     app,
     ...(authModule !== undefined ? { auth: authModule } : {}),
+    ...(notificationsModule !== undefined ? { notifications: notificationsModule } : {}),
   };
 }

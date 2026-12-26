@@ -100,6 +100,20 @@ const apiSchema = baseSchema
       .default(10 * 1024 * 1024),
     UPLOAD_EXPIRY_HOURS: z.coerce.number().int().positive().default(24),
     UPLOAD_PRESIGN_TTL_SECONDS: z.coerce.number().int().min(60).max(3600).default(900),
+    OUTBOX_POLL_INTERVAL_MS: z.coerce.number().int().min(100).max(60_000).default(1000),
+    // Optional SMTP notification settings
+    SMTP_HOST: z.string().min(1).optional(),
+    SMTP_PORT: z.coerce.number().int().min(1).max(65_535).default(587),
+    SMTP_SECURE: z
+      .enum(["true", "false"])
+      .default("false")
+      .transform((v) => v === "true"),
+    SMTP_USER: z.string().min(1).optional(),
+    SMTP_PASS: z.string().min(1).optional(),
+    SMTP_FROM: z.string().min(1).default("FR4M3 <noreply@fr4m3.local>"),
+    // Optional signed notification webhook settings
+    NOTIFICATION_WEBHOOK_URL: z.string().url().optional(),
+    NOTIFICATION_WEBHOOK_SECRET: z.string().min(16).optional(),
   })
   .superRefine(validateStorageFields);
 

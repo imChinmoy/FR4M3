@@ -27,12 +27,13 @@ flowchart TD
 
 | Package | Role | Key Files | External Deps |
 |---|---|---|---|
-| `@fr4m3/contracts` | Shared Zod schemas, UUIDv7 IDs, `AppError` envelope, video/job state guards | `packages/contracts/src/index.ts`, `src/internal/{auth,videos,admin,domain,errors,id,messages}.ts` | `zod` |
-| `@fr4m3/config` | Startup env validation (conditional S3 vs Cloudinary rules); frozen config; never leaks secrets | `packages/config/src/index.ts` | `zod` |
+| `@fr4m3/contracts` | Shared Zod schemas, UUIDv7 IDs, `AppError` envelope, video/job state guards, notification & webhook contracts | `packages/contracts/src/index.ts`, `src/internal/{auth,videos,admin,notifications,domain,errors,id,messages}.ts` | `zod` |
+| `@fr4m3/config` | Startup env validation (S3 vs Cloudinary, SMTP, webhook, outbox); frozen config; never leaks secrets | `packages/config/src/index.ts` | `zod` |
 | `@fr4m3/logger` | Structured JSON logger with trace/job bindings and secret/presigned-URL redaction | `packages/logger/src/index.ts` | none |
 | `@fr4m3/db` | Drizzle schema (14 tables), SQL migrations, connection handle, re-exported Drizzle helpers | `packages/db/src/{index,schema,migrate}.ts`, `drizzle/0000_*.sql` | `drizzle-orm`, `postgres` |
-| `@fr4m3/api` | Modular Fastify 5 HTTP server, auth/RBAC, videos, SOLID upload pipeline, admin | `apps/api/src/{index,app}.ts`, `src/modules/*`, `src/shared/*` | `fastify`, `@fastify/{cookie,cors,helmet}`, `argon2`, `jose`, `@aws-sdk/client-s3`, `@aws-sdk/s3-request-presigner`, `zod` |
-| `@fr4m3/transcoder` | Worker entrypoint, job error classifier (`MediaProcessor` seam), bounded concurrency semaphore | `apps/transcoder/src/{index,runner,concurrency}.ts` | workspace packages only (FFmpeg/RabbitMQ in M2) |
+| `@fr4m3/messaging` | RabbitMQ topology (`fr4m3.jobs`, `fr4m3.dlx`, TTL retry queues, DLQ), publisher confirms, manual-ack consumers | `packages/messaging/src/{index,topology,rabbitmq}.ts` | `amqplib` |
+| `@fr4m3/api` | Modular Fastify 5 HTTP server, auth/RBAC, videos, SOLID upload pipeline, admin, processing, outbox relay, SMTP/webhook notifications | `apps/api/src/{index,app}.ts`, `src/modules/*`, `src/shared/*` | `fastify`, `@fastify/{cookie,cors,helmet}`, `argon2`, `jose`, `@aws-sdk/client-s3`, `@aws-sdk/s3-request-presigner`, `nodemailer`, `zod` |
+| `@fr4m3/transcoder` | RabbitMQ `video.transcode` worker, lease manager, FFmpeg/`ffprobe` HLS arg builders, error classifier, concurrency semaphore | `apps/transcoder/src/{index,worker,lease,ffmpeg-processor,runner,concurrency}.ts` | `@fr4m3/messaging` + workspace packages |
 
 ---
 
@@ -141,11 +142,37 @@ flowchart LR
 
 ---
 
-## 4. Transcoder Worker (`apps/transcoder/`)
+## 4. Processing Pipeline, Relay & Notifications (Milestone 2)
 
-- **Files:** `index.ts`, `runner.ts`, `concurrency.ts`, `{runner,concurrency}.test.ts`
-- **Current status:** Milestone 0 skeleton + `MediaProcessor` port seam + `executeTranscodeJob` error classifier (`PermanentMediaError` → terminal `failed`; unexpected errors → `retry`) + `createConcurrencyLimiter` (work-conserving bounded semaphore).
-- **Next (Milestone 2):** RabbitMQ consumer (`prefetch = WORKER_CONCURRENCY`), PostgreSQL lease claim/renew, `ffprobe` + single multi-output FFmpeg adapter, `video_renditions` verification, `master.m3u8` publication barrier.
+```mermaid
+flowchart LR
+  Outbox["PostgreSQL outbox"] --> Relay["outbox-relay (SKIP LOCKED)"]
+  Relay -->|"video.transcode"| RMQ["RabbitMQ fr4m3.jobs"]
+  RMQ --> Worker["transcoder (lease + semaphore)"]
+  Worker -->|"single DB tx: renditions + published + outbox"| Outbox
+  Relay -->|"video.notify"| RMQ
+  RMQ --> Notify["notifications consumer (processed_events)"]
+  Notify --> SMTP["SMTP (nodemailer)"]
+  Notify --> WH["Signed Outbound Webhook"]
+  Ext["External pipeline / Cloudinary"] -->|"POST /api/v1/webhooks/processing (HMAC-SHA256)"| Outbox
+```
+
+### 4.1 `outbox-relay` (`apps/api/src/modules/outbox-relay/index.ts`)
+- Claims unsent `outbox` rows via `FOR UPDATE SKIP LOCKED`, publishes persistent messages with RabbitMQ publisher confirms, and sets `sent_at` only after confirmation. Failed publishes stay unsent with `attempts` + `last_error` recorded.
+
+### 4.2 `processing` (`apps/api/src/modules/processing/index.ts`)
+- `GET /api/v1/videos/:videoId/processing` — returns durable video status, job attempts/errors, and verified `video_renditions` from PostgreSQL.
+
+### 4.3 `notifications` (`apps/api/src/modules/notifications/`)
+- **Files:** `index.ts`, `internal/{channel,dispatcher,signature}.ts`, `adapters/{smtp-notifier,webhook-notifier}.ts`, `notifications.test.ts`
+- **SOLID:** `NotificationChannel` port (OCP/DIP) with independent SMTP (`nodemailer`) and signed HTTP Webhook (`HMAC-SHA256`) adapters.
+- **Per-channel idempotency:** Tracks `(video-notifier:{channel}, eventId)` in `processed_events` so if SMTP succeeds and the webhook fails, retrying RabbitMQ skips SMTP (no duplicate email) and retries only the webhook.
+- **Inbound webhook:** `POST /api/v1/webhooks/processing` verifies `X-FR4M3-Timestamp` + `X-FR4M3-Signature` (`timingSafeEqual`, 5-min replay window), updates video status, and enqueues the notification via `outbox`.
+
+### 4.4 Transcoder Worker (`apps/transcoder/`)
+- **Files:** `index.ts`, `worker.ts`, `lease.ts`, `ffmpeg-processor.ts`, `runner.ts`, `concurrency.ts`
+- **Reliability:** Duplicate-safe DB check → atomic conditional lease claim + periodic heartbeat renewal (aborts on lost ownership) → bounded `createConcurrencyLimiter` → single-tx commit (`video_renditions` + `jobs=succeeded` + `videos=published` + `outbox` `video.processing.completed`; or terminal `failed` + `video.processing.failed`) → RabbitMQ ack **after** DB commit.
+- **Retry ladder:** `video.transcode.retry.{30s,2m,10m}` → `jobs.dead-letter`; `video.notify.retry.{30s,2m}` → `jobs.dead-letter`.
 
 ---
 
@@ -153,8 +180,7 @@ flowchart LR
 
 | Module | Milestone | Planned Responsibility |
 |---|---|---|
-| `outbox-relay` | M2 | `FOR UPDATE SKIP LOCKED` claim → RabbitMQ confirm publish → mark `sent_at` |
-| `processing` | M2–M3 | `GET /videos/:videoId/processing` (durable DB) + `GET /videos/:videoId/events` (SSE) |
+| `processing` SSE | M3 | `GET /videos/:videoId/events` (Redis Pub/Sub fan-out + DB recovery) |
 | `playback` | M3–M4 | Short-lived playback tokens, `POST /heartbeat`, `GET /watch-progress` |
 | `analytics` | M4 | Redpanda `watch.events` consumer → `processed_events` + `video_viewers_daily` + `video_stats_daily` |
 | `captioner` | M4 | Optional async WebVTT worker (Leaky Bucket limiter if calling rate-limited STT API) |
