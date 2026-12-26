@@ -1,6 +1,13 @@
-import express, { type Express, type NextFunction, type Request, type Response } from "express";
+import Fastify, { type FastifyInstance } from "fastify";
+import cookie from "@fastify/cookie";
+import cors from "@fastify/cors";
+import helmet from "@fastify/helmet";
+import { ZodError } from "zod";
 import { AppError, generateId } from "@fr4m3/contracts";
+import type { Database } from "@fr4m3/db";
 import type { Logger } from "@fr4m3/logger";
+import { createAuthModule, type AuthModule, type AuthUser } from "./modules/auth/index.js";
+import { createTokenBucketRateLimiter, type RateLimiter } from "./shared/rate-limiter.js";
 
 export interface ReadinessProbe {
   check(): Promise<Record<string, "ok" | "unavailable">>;
@@ -9,90 +16,186 @@ export interface ReadinessProbe {
 export interface ApiAppDependencies {
   logger: Logger;
   readiness: ReadinessProbe;
+  db?: Database;
+  rateLimiter?: RateLimiter;
+  auth?: {
+    accessSecret: string;
+    accessTokenTtlSeconds: number;
+    refreshTokenTtlSeconds: number;
+    cookieSecure: boolean;
+    allowedOrigins: readonly string[];
+    passwordHasherOptions?: {
+      memoryCost?: number;
+      timeCost?: number;
+      parallelism?: number;
+    };
+    rateLimits?: {
+      loginPerWindow?: number;
+      registerPerWindow?: number;
+      refreshPerWindow?: number;
+      windowSeconds?: number;
+    };
+    now?: () => Date;
+  };
 }
 
-declare global {
-  namespace Express {
-    interface Request {
-      traceId: string;
-      log: Logger;
-    }
+declare module "fastify" {
+  interface FastifyRequest {
+    traceId: string;
+    appLog: Logger;
+    user?: AuthUser;
   }
 }
 
+export interface ApiAppHandle {
+  app: FastifyInstance;
+  auth?: AuthModule;
+}
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 /**
- * Deep HTTP module for FR4M3 API.
+ * Deep HTTP module for FR4M3 API (Fastify 5).
  * Tests and production share this exact interface; external checks enter through ReadinessProbe.
  */
-export function createApiApp(deps: ApiAppDependencies): Express {
-  const app = express();
-  app.disable("x-powered-by");
-  app.use(express.json({ limit: "1mb" }));
-
-  // Attach correlation traceId + scoped logger to every request.
-  app.use((req: Request, res: Response, next: NextFunction) => {
-    const incoming = req.header("x-trace-id");
-    const traceId =
-      incoming && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(incoming)
-        ? incoming
-        : generateId();
-    req.traceId = traceId;
-    req.log = deps.logger.child({ traceId, method: req.method, path: req.path });
-    res.setHeader("x-trace-id", traceId);
-    next();
+export async function createApiApp(deps: ApiAppDependencies): Promise<ApiAppHandle> {
+  const app = Fastify({
+    logger: false,
+    bodyLimit: 1024 * 1024, // 1 MiB — media uploads never pass through the API.
+    trustProxy: true,
   });
 
-  // Liveness: process is up (never fails due to temporary downstream outage).
-  app.get("/health/live", (_req: Request, res: Response) => {
-    res.status(200).json({ status: "ok" });
+  const allowedOrigins = deps.auth?.allowedOrigins ?? [];
+
+  await app.register(helmet, {
+    contentSecurityPolicy: false,
+  });
+
+  await app.register(cors, {
+    credentials: true,
+    origin: allowedOrigins.length > 0 ? [...allowedOrigins] : false,
+  });
+
+  await app.register(cookie);
+
+  // Register handlers BEFORE child plugins so encapsulated scopes inherit them.
+  app.setNotFoundHandler(async (request, reply) => {
+    const err = new AppError("VALIDATION_ERROR", `Route not found: ${request.method} ${request.url}`, {
+      statusCode: 404,
+    });
+    return reply.status(err.statusCode).send(err.toEnvelope(request.traceId));
+  });
+
+  // Central error handler: maps AppError, ZodError, Fastify client errors without leaking secrets/stacks.
+  app.setErrorHandler(async (error: unknown, request, reply) => {
+    const traceId = request.traceId ?? generateId();
+    const log = request.appLog ?? deps.logger.child({ traceId });
+
+    if (error instanceof AppError) {
+      log.warn("request rejected", { errorCode: error.code, statusCode: error.statusCode });
+      return reply.status(error.statusCode).send(error.toEnvelope(traceId));
+    }
+
+    if (error instanceof ZodError) {
+      const issues = error.issues.map((i) => ({
+        path: i.path.join("."),
+        message: i.message,
+      }));
+      const validationErr = new AppError("VALIDATION_ERROR", "Request validation failed.", {
+        details: { issues },
+      });
+      log.warn("validation failed", { errorCode: validationErr.code, issueCount: issues.length });
+      return reply.status(validationErr.statusCode).send(validationErr.toEnvelope(traceId));
+    }
+
+    // Fastify native client errors (malformed JSON, body too large, unsupported content-type).
+    const fastifyErr = error as { statusCode?: number; code?: string; message?: string };
+    if (
+      typeof fastifyErr.statusCode === "number" &&
+      fastifyErr.statusCode >= 400 &&
+      fastifyErr.statusCode < 500
+    ) {
+      const status = fastifyErr.statusCode;
+      const mapped = new AppError(
+        status === 413 ? "UPLOAD_TOO_LARGE" : "VALIDATION_ERROR",
+        status === 413 ? "Request body exceeds allowed limit." : "Malformed request.",
+        { statusCode: status },
+      );
+      log.warn("client request error", { errorCode: mapped.code, statusCode: status });
+      return reply.status(mapped.statusCode).send(mapped.toEnvelope(traceId));
+    }
+
+    log.error("unhandled error", { error });
+    const internal = new AppError("INTERNAL_ERROR", "An unexpected error occurred.");
+    return reply.status(internal.statusCode).send(internal.toEnvelope(traceId));
+  });
+
+  // Attach correlation traceId + scoped structured logger to every request.
+  app.addHook("onRequest", async (request, reply) => {
+    const incoming = request.headers["x-trace-id"];
+    const traceId =
+      typeof incoming === "string" && UUID_REGEX.test(incoming) ? incoming : generateId();
+    request.traceId = traceId;
+    request.appLog = deps.logger.child({
+      traceId,
+      method: request.method,
+      path: request.url.split("?")[0],
+    });
+    reply.header("x-trace-id", traceId);
+  });
+
+  app.addHook("onResponse", async (request, reply) => {
+    if (request.url.startsWith("/health/")) return;
+    request.appLog?.info("request completed", {
+      statusCode: reply.statusCode,
+      responseTimeMs: Math.round(reply.elapsedTime),
+    });
+  });
+
+  // Liveness: process is alive (never fails on temporary downstream outage).
+  app.get("/health/live", async (_request, reply) => {
+    return reply.status(200).send({ status: "ok" });
   });
 
   // Readiness: required dependencies are reachable for this instance.
-  app.get("/health/ready", async (req: Request, res: Response, next: NextFunction) => {
-    try {
-      const checks = await deps.readiness.check();
-      const healthy = Object.values(checks).every((status) => status === "ok");
-      res.status(healthy ? 200 : 503).json({
-        status: healthy ? "ok" : "degraded",
-        checks,
-        traceId: req.traceId,
+  app.get("/health/ready", async (request, reply) => {
+    const checks = await deps.readiness.check();
+    const healthy = Object.values(checks).every((status) => status === "ok");
+    return reply.status(healthy ? 200 : 503).send({
+      status: healthy ? "ok" : "degraded",
+      checks,
+      traceId: request.traceId,
+    });
+  });
+
+  let authModule: AuthModule | undefined;
+  const rateLimiter = deps.rateLimiter ?? createTokenBucketRateLimiter();
+
+  await app.register(
+    async (v1) => {
+      v1.get("/", async (request, reply) => {
+        return reply.status(200).send({
+          service: "fr4m3-api",
+          version: "v1",
+          traceId: request.traceId,
+        });
       });
-    } catch (err) {
-      next(err);
-    }
-  });
 
-  // Versioned API router (domain modules mount here in Milestones 1–4).
-  const v1 = express.Router();
-  v1.get("/", (req: Request, res: Response) => {
-    res.status(200).json({
-      service: "fr4m3-api",
-      version: "v1",
-      traceId: req.traceId,
-    });
-  });
-  app.use("/api/v1", v1);
+      if (deps.db && deps.auth) {
+        authModule = createAuthModule({
+          db: deps.db,
+          logger: deps.logger,
+          rateLimiter,
+          ...deps.auth,
+        });
+        await v1.register(authModule.plugin, { prefix: "/auth" });
+      }
+    },
+    { prefix: "/api/v1" },
+  );
 
-  // 404 handler in standard error envelope.
-  app.use((req: Request, res: Response) => {
-    const err = new AppError("VALIDATION_ERROR", `Route not found: ${req.method} ${req.path}`, {
-      statusCode: 404,
-    });
-    res.status(err.statusCode).json(err.toEnvelope(req.traceId));
-  });
-
-  // Central error handler: never leaks stack traces or secrets.
-  app.use((err: unknown, req: Request, res: Response, _next: NextFunction) => {
-    if (err instanceof AppError) {
-      req.log.warn("request rejected", { errorCode: err.code, statusCode: err.statusCode });
-      res.status(err.statusCode).json(err.toEnvelope(req.traceId));
-      return;
-    }
-
-    req.log.error("unhandled error", { error: err });
-    const internal = new AppError("INTERNAL_ERROR", "An unexpected error occurred.");
-    res.status(internal.statusCode).json(internal.toEnvelope(req.traceId));
-  });
-
-  return app;
+  return {
+    app,
+    ...(authModule !== undefined ? { auth: authModule } : {}),
+  };
 }

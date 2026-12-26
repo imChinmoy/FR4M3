@@ -12,8 +12,9 @@ const logger = createLogger({
 
 const database = createDatabase(config.DATABASE_URL);
 
-const app = createApiApp({
+const { app } = await createApiApp({
   logger,
+  db: database.db,
   readiness: {
     async check() {
       try {
@@ -25,24 +26,32 @@ const app = createApiApp({
       }
     },
   },
-});
-
-const server = app.listen(config.PORT, () => {
-  logger.info("api server listening", { port: config.PORT });
+  auth: {
+    accessSecret: config.JWT_ACCESS_SECRET,
+    accessTokenTtlSeconds: config.ACCESS_TOKEN_TTL_SECONDS,
+    refreshTokenTtlSeconds: config.REFRESH_TOKEN_TTL_SECONDS,
+    cookieSecure: config.COOKIE_SECURE ?? config.NODE_ENV === "production",
+    allowedOrigins: config.CORS_ALLOWED_ORIGINS,
+  },
 });
 
 async function shutdown(signal: string): Promise<void> {
   logger.info("shutdown signal received", { signal });
-  server.close(async () => {
-    await database.close();
-    logger.info("shutdown complete");
-    process.exit(0);
-  });
-  setTimeout(() => {
+  const forceTimer = setTimeout(() => {
     logger.error("forced shutdown after grace timeout");
     process.exit(1);
-  }, 10_000).unref();
+  }, 10_000);
+  forceTimer.unref();
+
+  await app.close();
+  await database.close();
+  clearTimeout(forceTimer);
+  logger.info("shutdown complete");
+  process.exit(0);
 }
 
 process.on("SIGTERM", () => void shutdown("SIGTERM"));
 process.on("SIGINT", () => void shutdown("SIGINT"));
+
+await app.listen({ port: config.PORT, host: "0.0.0.0" });
+logger.info("api server listening", { port: config.PORT });

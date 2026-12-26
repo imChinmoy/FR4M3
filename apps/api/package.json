@@ -10,15 +10,16 @@
     "start": "node dist/index.js"
   },
   "dependencies": {
+    "@fastify/cookie": "^11.0.2",
+    "@fastify/cors": "^10.0.2",
+    "@fastify/helmet": "^13.0.1",
     "@fr4m3/config": "workspace:*",
     "@fr4m3/contracts": "workspace:*",
     "@fr4m3/db": "workspace:*",
     "@fr4m3/logger": "workspace:*",
-    "express": "^4.21.2"
-  },
-  "devDependencies": {
-    "@types/express": "^5.0.0",
-    "@types/supertest": "^6.0.2",
-    "supertest": "^7.0.0"
+    "argon2": "^0.41.1",
+    "fastify": "^5.2.1",
+    "jose": "^5.9.6",
+    "zod": "^3.24.1"
   }
 }

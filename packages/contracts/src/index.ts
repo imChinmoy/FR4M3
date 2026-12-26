@@ -27,6 +27,24 @@ export {
   type VideoVisibility,
 } from "./internal/domain.js";
 export {
+  authUserSchema,
+  loginRequestSchema,
+  registerRequestSchema,
+  type AuthUserDto,
+  type LoginRequest,
+  type RegisterRequest,
+} from "./internal/auth.js";
+export {
+  createVideoRequestSchema,
+  listVideosQuerySchema,
+  updateVideoRequestSchema,
+  videoDtoSchema,
+  type CreateVideoRequest,
+  type ListVideosQuery,
+  type UpdateVideoRequest,
+  type VideoDto,
+} from "./internal/videos.js";
+export {
   completeUploadRequestSchema,
   createUploadRequestSchema,
   heartbeatRequestSchema,

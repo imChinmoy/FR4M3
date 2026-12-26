@@ -2,7 +2,10 @@ import { z } from "zod";
 
 export const errorCodeSchema = z.enum([
   "VALIDATION_ERROR",
+  "EMAIL_ALREADY_EXISTS",
+  "AUTH_REQUIRED",
   "AUTH_INVALID_CREDENTIALS",
+  "AUTH_TOKEN_INVALID",
   "AUTH_TOKEN_EXPIRED",
   "AUTH_TOKEN_REUSED",
   "FORBIDDEN",
@@ -34,7 +37,10 @@ export type ApiErrorEnvelope = z.infer<typeof apiErrorEnvelopeSchema>;
 
 const ERROR_STATUS_MAP: Record<ErrorCode, number> = {
   VALIDATION_ERROR: 400,
+  EMAIL_ALREADY_EXISTS: 409,
+  AUTH_REQUIRED: 401,
   AUTH_INVALID_CREDENTIALS: 401,
+  AUTH_TOKEN_INVALID: 401,
   AUTH_TOKEN_EXPIRED: 401,
   AUTH_TOKEN_REUSED: 401,
   FORBIDDEN: 403,

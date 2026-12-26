@@ -179,7 +179,7 @@ Versioned output paths make published assets immutable and simplify CDN caching.
 - TypeScript with strict compiler settings.
 - Node.js LTS pinned in `.nvmrc` or toolchain config.
 - pnpm workspaces for monorepo management.
-- Express for HTTP APIs.
+- Fastify 5 for HTTP APIs.
 - Drizzle ORM with SQL migrations (PostgreSQL 15+).
 - Zod schemas for runtime validation and shared contracts; OpenAPI generated from or kept consistent with API contracts.
 - Structured JSON logging and UTC timestamps (`timestamptz`) in storage and event contracts.

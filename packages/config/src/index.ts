@@ -19,6 +19,21 @@ const apiSchema = baseSchema.extend({
   PORT: z.coerce.number().int().min(1).max(65_535).default(3000),
   JWT_ACCESS_SECRET: z.string().min(16),
   PLAYBACK_TOKEN_SECRET: z.string().min(16),
+  ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().int().min(60).max(3600).default(900),
+  REFRESH_TOKEN_TTL_SECONDS: z.coerce.number().int().min(300).max(2_592_000).default(604_800),
+  COOKIE_SECURE: z
+    .enum(["true", "false"])
+    .optional()
+    .transform((v) => (v === undefined ? undefined : v === "true")),
+  CORS_ALLOWED_ORIGINS: z
+    .string()
+    .default("http://localhost:3000,http://localhost:3001")
+    .transform((v) =>
+      v
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean),
+    ),
   CDN_BASE_URL: z.string().url(),
   KAFKA_BROKERS: z.string().min(1).optional(),
   MAX_UPLOAD_SIZE_BYTES: z.coerce

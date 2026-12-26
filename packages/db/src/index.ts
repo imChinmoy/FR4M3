@@ -31,4 +31,5 @@ export function createDatabase(
   };
 }
 
+export { and, asc, desc, eq, isNull, like, sql } from "drizzle-orm";
 export * as schema from "./schema.js";

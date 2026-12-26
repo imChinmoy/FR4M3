@@ -37,7 +37,7 @@ Read in this order:
 ## Proposed stack
 
 - **Runtime:** TypeScript (strict), Node.js LTS, pnpm workspaces
-- **API:** Express
+- **API:** Fastify 5
 - **Database:** PostgreSQL (15+), Drizzle ORM
 - **Cache / ephemeral coordination:** Redis
 - **Task broker:** RabbitMQ
