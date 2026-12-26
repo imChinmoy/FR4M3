@@ -6,8 +6,12 @@ import { ZodError } from "zod";
 import { AppError, generateId } from "@fr4m3/contracts";
 import type { Database } from "@fr4m3/db";
 import type { Logger } from "@fr4m3/logger";
+import { createAdminModule } from "./modules/admin/index.js";
 import { createAuthModule, type AuthModule, type AuthUser } from "./modules/auth/index.js";
+import { createUploadsModule } from "./modules/uploads/index.js";
+import { createVideosModule } from "./modules/videos/index.js";
 import { createTokenBucketRateLimiter, type RateLimiter } from "./shared/rate-limiter.js";
+import type { MediaStorageProvider } from "./shared/storage/index.js";
 
 export interface ReadinessProbe {
   check(): Promise<Record<string, "ok" | "unavailable">>;
@@ -18,6 +22,15 @@ export interface ApiAppDependencies {
   readiness: ReadinessProbe;
   db?: Database;
   rateLimiter?: RateLimiter;
+  storage?: MediaStorageProvider;
+  uploads?: {
+    maxUploadSizeBytes: number;
+    partSizeBytes: number;
+    uploadExpiryHours: number;
+    presignTtlSeconds: number;
+    admissionCapMbPerHour?: number;
+    now?: () => Date;
+  };
   auth?: {
     accessSecret: string;
     accessTokenTtlSeconds: number;
@@ -189,6 +202,32 @@ export async function createApiApp(deps: ApiAppDependencies): Promise<ApiAppHand
           ...deps.auth,
         });
         await v1.register(authModule.plugin, { prefix: "/auth" });
+
+        const adminModule = createAdminModule({
+          db: deps.db,
+          auth: authModule,
+          logger: deps.logger,
+        });
+        await v1.register(adminModule.plugin, { prefix: "/admin" });
+
+        const videosModule = createVideosModule({
+          db: deps.db,
+          auth: authModule,
+          logger: deps.logger,
+        });
+        await v1.register(videosModule.plugin, { prefix: "/videos" });
+
+        if (deps.storage && deps.uploads) {
+          const uploadsModule = createUploadsModule({
+            db: deps.db,
+            auth: authModule,
+            storage: deps.storage,
+            rateLimiter,
+            logger: deps.logger,
+            ...deps.uploads,
+          });
+          await v1.register(uploadsModule.plugin, { prefix: "/videos" });
+        }
       }
     },
     { prefix: "/api/v1" },

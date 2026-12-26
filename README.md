@@ -27,6 +27,7 @@ Read in this order:
 
 | Document | Contents |
 |---|---|
+| [Module Playbook](docs/PLAYBOOK.md) | Living map of implemented modules, end-to-end flows, files, dependencies, and SOLID storage providers |
 | [Product & Roadmap](docs/PRODUCT.md) | Personas, requirements (P0/P1/P2), user journeys, targets, risks, 12-week milestones, scope-cut order |
 | [Architecture & Reliability](docs/ARCHITECTURE.md) | System context, deployable units, state machines, TRD standards, outbox, leases, retry & failure matrix |
 | [Data, API & Event Contracts](docs/CONTRACTS.md) | PostgreSQL schema, REST API specification, RabbitMQ jobs, Redpanda events & evolution rules |

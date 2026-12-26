@@ -2,6 +2,7 @@ import { loadApiConfig } from "@fr4m3/config";
 import { createDatabase } from "@fr4m3/db";
 import { createLogger } from "@fr4m3/logger";
 import { createApiApp } from "./app.js";
+import { createMediaStorageProvider } from "./shared/storage/index.js";
 
 const config = loadApiConfig();
 const logger = createLogger({
@@ -11,10 +12,18 @@ const logger = createLogger({
 });
 
 const database = createDatabase(config.DATABASE_URL);
+const storage = createMediaStorageProvider(config);
 
 const { app } = await createApiApp({
   logger,
   db: database.db,
+  storage,
+  uploads: {
+    maxUploadSizeBytes: config.MAX_UPLOAD_SIZE_BYTES,
+    partSizeBytes: config.UPLOAD_PART_SIZE_BYTES,
+    uploadExpiryHours: config.UPLOAD_EXPIRY_HOURS,
+    presignTtlSeconds: config.UPLOAD_PRESIGN_TTL_SECONDS,
+  },
   readiness: {
     async check() {
       try {
@@ -54,4 +63,4 @@ process.on("SIGTERM", () => void shutdown("SIGTERM"));
 process.on("SIGINT", () => void shutdown("SIGINT"));
 
 await app.listen({ port: config.PORT, host: "0.0.0.0" });
-logger.info("api server listening", { port: config.PORT });
+logger.info("api server listening", { port: config.PORT, storageProvider: storage.name });

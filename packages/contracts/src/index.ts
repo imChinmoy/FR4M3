@@ -27,6 +27,12 @@ export {
   type VideoVisibility,
 } from "./internal/domain.js";
 export {
+  listUsersQuerySchema,
+  updateUserRoleRequestSchema,
+  type ListUsersQuery,
+  type UpdateUserRoleRequest,
+} from "./internal/admin.js";
+export {
   authUserSchema,
   loginRequestSchema,
   registerRequestSchema,

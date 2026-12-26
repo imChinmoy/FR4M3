@@ -50,5 +50,24 @@ describe("@fr4m3/config", () => {
     const cfg = loadTranscoderConfig(validBase);
     expect(cfg.WORKER_CONCURRENCY).toBe(1);
     expect(cfg.HLS_SEGMENT_SECONDS).toBe(6);
+    expect(cfg.STORAGE_PROVIDER).toBe("s3");
+  });
+
+  it("supports Cloudinary storage provider without requiring S3 variables", () => {
+    const cfg = loadApiConfig({
+      DATABASE_URL: validBase.DATABASE_URL,
+      REDIS_URL: validBase.REDIS_URL,
+      RABBITMQ_URL: validBase.RABBITMQ_URL,
+      STORAGE_PROVIDER: "cloudinary",
+      CLOUDINARY_CLOUD_NAME: "demo-cloud",
+      CLOUDINARY_API_KEY: "1234567890",
+      CLOUDINARY_API_SECRET: "super-secret-cloudinary-key",
+      JWT_ACCESS_SECRET: "super-secret-jwt-value-123",
+      PLAYBACK_TOKEN_SECRET: "super-secret-playback-123",
+      CDN_BASE_URL: "https://res.cloudinary.com/demo-cloud",
+    });
+
+    expect(cfg.STORAGE_PROVIDER).toBe("cloudinary");
+    expect(cfg.CLOUDINARY_FOLDER).toBe("fr4m3");
   });
 });

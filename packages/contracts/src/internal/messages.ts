@@ -54,16 +54,24 @@ export const presignPartsRequestSchema = z.object({
 });
 export type PresignPartsRequest = z.infer<typeof presignPartsRequestSchema>;
 
-export const completeUploadRequestSchema = z.object({
-  parts: z
-    .array(
-      z.object({
-        partNumber: z.number().int().positive().max(10_000),
-        etag: z.string().min(1),
-      }),
-    )
-    .min(1),
-});
+export const completeUploadRequestSchema = z.discriminatedUnion("strategy", [
+  z.object({
+    strategy: z.literal("multipart"),
+    parts: z
+      .array(
+        z.object({
+          partNumber: z.number().int().positive().max(10_000),
+          etag: z.string().min(1),
+        }),
+      )
+      .min(1),
+  }),
+  z.object({
+    strategy: z.literal("direct_signed"),
+    assetRef: z.string().min(1).optional(),
+    version: z.union([z.number().int().positive(), z.string().min(1)]).optional(),
+  }),
+]);
 export type CompleteUploadRequest = z.infer<typeof completeUploadRequestSchema>;
 
 export const heartbeatRequestSchema = z.object({
