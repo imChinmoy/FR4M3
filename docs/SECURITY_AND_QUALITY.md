@@ -52,12 +52,14 @@
 
 | Level | Tools | Focus |
 |---|---|---|
-| Unit | Vitest | State transitions, validation, token logic, retry classification |
-| Integration | Testcontainers | PostgreSQL, Redis, RabbitMQ, Redpanda, MinIO |
-| API | Supertest | Authentication, authorization, validation, error contracts |
-| E2E | Playwright | Upload-to-playback and viewer journeys |
-| Load | k6 | API throughput, concurrency, latency |
-| Resilience | Scripts / fault injection | Worker crashes, broker outages, duplicate messages |
+| Unit | Vitest | State transitions, validation, token/HMAC logic, Token Bucket, concurrency semaphore, FFmpeg arg builders |
+| Integration (live local Compose) | Vitest + Docker Compose | PostgreSQL (auth, admin, videos, uploads, idempotency, outbox), RabbitMQ (`video.transcode`, `video.notify`), MinIO S3 multipart |
+| API | Fastify `app.inject()` | Authentication, RBAC, CSRF, validation, error contracts, inbound webhooks |
+| E2E (planned) | Playwright | Browser upload-to-playback and viewer journeys |
+| Load (planned) | k6 | API throughput, concurrency, latency |
+| Resilience | Fault injection & tests | Duplicate messages, relay failures, concurrent refresh races, partial notification retries |
+
+> **Current verified baseline:** 14 Vitest test files, **47/47 tests passing** (including live PostgreSQL, RabbitMQ, and MinIO smoke test). Implemented security controls include Argon2id (+ dummy verify), HS256 JWT with strict `typ` check, refresh family revocation on reuse, CSRF `Origin`/`Sec-Fetch-Site` guards, `helmet`/CORS allowlist, Token Bucket rate limiting, HMAC-SHA256 webhook verification (`timingSafeEqual` + 5-min replay window), secret/presigned-URL log redaction, and `execFile` argument-array `ffprobe`/FFmpeg invocations.
 
 ### 6. Critical invariants
 

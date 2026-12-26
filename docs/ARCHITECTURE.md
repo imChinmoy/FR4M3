@@ -1,8 +1,8 @@
 # System Architecture, Technical Requirements & Reliability
 
 - **Product:** FR4M3
-- **Version:** 1.0
-- **Status:** Proposed
+- **Version:** 1.1
+- **Status:** In progress (M0, M1, and M2 core implemented)
 
 ---
 
@@ -12,14 +12,14 @@
 
 FR4M3 uses a modular application architecture with independently scalable worker processes and event-driven integration. It is not intended to begin as a large collection of tiny microservices ([ADR-001](ADRS.md#adr-001-modular-services-before-microservices)).
 
-Initial deployable units:
+Deployable units:
 
-1. **API:** authentication, metadata, upload orchestration, playback authorization, SSE.
-2. **Transcoder worker:** media validation (`ffprobe`), HLS generation, publication coordination (and optional P2 thumbnail generation as a non-blocking step).
-3. **Caption worker (P1):** optional speech-to-text and WebVTT generation.
-4. **Analytics consumer (P1):** playback event processing and aggregation.
-5. **Web client:** uploader, library, watch page, admin tools.
-6. **Outbox relay:** may run within API initially, separated if throughput/operational needs justify it.
+1. **API (implemented):** authentication/RBAC, admin governance, video metadata, provider-agnostic upload orchestration (S3 multipart or Cloudinary `direct_signed`), durable processing status, inbound HMAC-verified webhook (`POST /api/v1/webhooks/processing`), outbound notification consumer (`video.notify` → SMTP + signed webhook), and planned playback authorization/SSE.
+2. **Outbox relay (implemented, in-process in API):** claims unsent `outbox` rows with `FOR UPDATE SKIP LOCKED` and publishes to RabbitMQ with confirms; extractable as its own process later.
+3. **Transcoder worker (implemented core; storage download/upload hook next):** RabbitMQ `video.transcode` consumer, lease claim/renewal, bounded concurrency semaphore, `ffprobe`/FFmpeg multi-output HLS arg builders, atomic publication barrier, and notification outbox trigger.
+4. **Caption worker (P1, planned):** optional speech-to-text and WebVTT generation.
+5. **Analytics consumer (P1, planned):** playback event processing and aggregation.
+6. **Web client (planned):** uploader, library, watch page, admin tools.
 
 Services may share one PostgreSQL cluster initially, with explicit table ownership and migration discipline.
 
@@ -27,72 +27,85 @@ Services may share one PostgreSQL cluster initially, with explicit table ownersh
 
 ```mermaid
 flowchart LR
-  Viewer[Viewer / Uploader] --> Web[Next.js Web App]
-  Web --> API[FR4M3 API]
-  Web -->|Presigned multipart upload| Object[(Private Object Storage)]
-  Web -->|HLS playback| CDN[CDN + Edge Authorization]
+  Viewer[Viewer / Uploader] --> Web[Web / API Client]
+  Web --> API[FR4M3 API - Fastify 5]
+  Web -->|S3 multipart or Cloudinary signed upload| Object[(Private Storage: MinIO/R2/Cloudinary)]
+  Web -->|HLS playback - M3| CDN[CDN + Edge Auth]
   CDN --> Object
-  API --> PG[(PostgreSQL)]
-  API --> Redis[(Redis)]
-  PG --> Relay[Transactional Outbox Relay]
-  Relay --> RMQ[RabbitMQ]
-  RMQ --> Transcoder[Transcoding Workers]
-  RMQ --> Captioner[Caption Workers]
+  API --> PG[(PostgreSQL 16)]
+  API -.->|M3| Redis[(Redis 7)]
+  PG --> Relay[Outbox Relay]
+  Relay --> RMQ[RabbitMQ 3.13]
+  RMQ -->|video.transcode| Transcoder[Transcoding Workers]
+  RMQ -->|video.notify| Notify[Notification Consumer]
+  Notify --> SMTP[SMTP Email]
+  Notify --> Webhook[Signed Outbound Webhook]
+  Ext[External Pipeline] -->|HMAC POST /webhooks/processing| API
   Transcoder --> Object
   Transcoder --> PG
-  Captioner --> Object
-  Captioner --> PG
-  Web -->|Watch events| Ingest[Event Ingestion]
-  Ingest --> Redpanda[Redpanda]
-  Redpanda --> Analytics[Analytics Consumers]
-  Analytics --> PG
+  Web -.->|Watch events - M4| Redpanda[Redpanda]
+  Redpanda -.-> Analytics[Analytics Consumers]
+  Analytics -.-> PG
 ```
 
 ### 3. Component responsibilities
 
 | Component | Owns / responsible for | Must not do |
 |---|---|---|
-| API | Auth, authorization, metadata, upload orchestration, playback token issuance | Transcode media or proxy large files |
+| API | Auth, authorization, metadata, upload orchestration, webhooks, playback token issuance | Transcode media or proxy large files |
 | PostgreSQL | Durable business and workflow state | Act as a high-volume event bus |
-| Redis | Cache, rate-limit counters, transient progress fan-out | Be the only record of a job or permission |
-| Outbox relay | Publish committed outbox records | Invent business state not committed in DB |
-| RabbitMQ | Deliver bounded background tasks | Be the analytics event archive |
-| Transcoder | Validate and transform source media | Publish incomplete manifests |
-| Captioner | Generate optional caption artifacts | Block video publication |
-| Redpanda | Retain and distribute event streams | Replace task lifecycle state |
-| Analytics consumers | Build read models and aggregates | Assume events arrive exactly once |
-| Object storage | Store originals and immutable renditions | Be publicly writable |
-| CDN/edge | Authorize and cache media delivery | Bypass authorization for private assets |
+| Redis | Cache, distributed Token Bucket rate-limit counters, transient SSE fan-out | Be the only record of a job or permission |
+| Outbox relay | Publish committed outbox records with publisher confirms | Invent business state not committed in DB |
+| RabbitMQ | Deliver bounded background tasks (`video.transcode`, `video.notify`) and retries/DLQ | Be the analytics event archive |
+| Transcoder | Validate and transform source media; commit renditions atomically | Publish incomplete manifests |
+| Notifications | Deliver idempotent SMTP & signed webhook alerts on completion/failure | Send duplicate emails on retry |
+| Captioner (M4) | Generate optional caption artifacts | Block video publication |
+| Redpanda (M4) | Retain and distribute replayable watch event streams | Replace task lifecycle state |
+| Analytics (M4) | Build read models and aggregates | Assume events arrive exactly once |
+| Object storage | Store originals and immutable renditions (S3/MinIO/R2 or Cloudinary) | Be publicly writable |
+| CDN/edge (M3) | Authorize and cache media delivery | Bypass authorization for private assets |
 
-### 4. Upload-to-publication sequence
+### 4. Upload, processing & notification sequence
 
 ```mermaid
 sequenceDiagram
   participant U as Uploader
-  participant A as API
-  participant S as Object Storage
+  participant A as API (Fastify 5)
+  participant S as Storage (S3 or Cloudinary)
   participant D as PostgreSQL
   participant O as Outbox Relay
   participant Q as RabbitMQ
   participant W as Transcoder
+  participant N as SMTP / Webhook
 
-  U->>A: Create upload session
-  A->>D: Create upload + video records
-  A->>S: Initiate multipart upload
-  A-->>U: Upload ID + initial/batched presigned URLs
-  U->>S: Upload parts directly
-  U->>A: Complete upload
-  A->>S: Complete multipart upload & verify metadata
-  A->>D: Transaction: processing state + jobs + outbox
-  O->>D: Claim unsent outbox rows
-  O->>Q: Publish persistent message
-  Q-->>O: Publisher confirm
-  O->>D: Mark outbox row sent
-  Q->>W: Deliver job
-  W->>S: Read source / write HLS outputs
-  W->>D: Commit renditions + job result
+  U->>A: Create upload session (weighted Token Bucket check)
+  A->>S: Initiate upload (multipart or direct_signed)
+  A->>D: Insert uploads row
+  A-->>U: Presigned part URLs OR Cloudinary signed fields
+  U->>S: Upload media directly (bypasses API)
+  U->>A: Complete upload (+ Idempotency-Key)
+  A->>S: Complete & verify asset metadata
+  A->>D: Single tx: upload=completed, video=processing, job=queued, outbox
+  O->>D: Claim unsent outbox rows (FOR UPDATE SKIP LOCKED)
+  O->>Q: Publish to video.transcode (confirm)
+  O->>D: Mark sent_at
+  Q->>W: Deliver job (prefetch bounded)
+  W->>D: Claim lease (+ heartbeat renewal)
+  W->>S: Transcode & upload HLS outputs
+  W->>D: Single tx: renditions, job=succeeded, video=published, outbox(completed)
   W-->>Q: Ack after durable commit
+  O->>Q: Publish to video.notify (confirm)
+  Q->>N: Per-channel idempotent SMTP + signed webhook delivery
 ```
+
+### 4.1 Rate-limiting & concurrency algorithms
+
+| Stage | Algorithm | Why |
+|---|---|---|
+| HTTP / Auth endpoints | **Token Bucket** (`apps/api/src/shared/rate-limiter.ts`) | Allows short natural bursts, smooth continuous refill, eliminates fixed-window boundary bursts; swaps cleanly to Redis Lua in M3. |
+| Upload admission (API) | **Weighted Token Bucket** (`cost = MiB`) | Permits small bursts of lecture uploads while bounding total hourly bytes per user. |
+| FFmpeg execution (Transcoder) | **Work-conserving Bounded Concurrency Semaphore** (`apps/transcoder/src/concurrency.ts`) + RabbitMQ `prefetch` | Pulls the next job only when CPU/RAM slots free up—no idle waste on short clips and no OOM spikes on heavy 1080p jobs. |
+| External rate-limited APIs (e.g. Captioner STT) | **Leaky Bucket** (planned M4) | Smooths outbound requests to a strict third-party RPS ceiling. |
 
 ### 5. State machines
 

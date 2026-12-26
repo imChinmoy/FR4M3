@@ -221,7 +221,7 @@ erDiagram
 ## Part 2: REST API Specification
 
 - **Base path:** `/api/v1` · **Format:** JSON over HTTPS
-- **Authentication:** Secure, `HttpOnly` cookie-based session/refresh mechanism (final cookie/CSRF strategy recorded during implementation).
+- **Authentication:** `HttpOnly`, `SameSite=Lax`, `Secure` (prod) cookies (`fr4m3_access` scoped to `/`, `fr4m3_refresh` scoped strictly to `/api/v1/auth`), with `Authorization: Bearer <token>` fallback for API/CLI clients. CSRF protected via `Origin` / `Sec-Fetch-Site` checks on cookie-authenticated unsafe auth routes.
 - **Contract source:** Zod schemas and generated OpenAPI specification.
 - **Conventions:** UUIDv7 identifiers, UTC ISO-8601 timestamps, cursor pagination, validated inputs, consistent error envelope with `traceId`, `Idempotency-Key` required for retryable unsafe mutations.
 
@@ -255,10 +255,12 @@ erDiagram
 | `POST` | `/videos/:videoId/uploads/:uploadId/complete` | owner | Idempotent complete & enqueue processing |
 | `DELETE` | `/videos/:videoId/uploads/:uploadId` | owner | Abort upload |
 
-Start response example (never persist or log presigned URLs):
+Start response example — S3/MinIO/R2 multipart (`strategy: "multipart"`; never persist or log presigned URLs):
 ```json
 {
   "uploadId": "0194b7d2-8a40-7c1e-9a21-000000000001",
+  "provider": "s3",
+  "strategy": "multipart",
   "partSizeBytes": 10485760,
   "totalParts": 120,
   "expiresAt": "2026-12-27T10:00:00Z",
@@ -268,13 +270,37 @@ Start response example (never persist or log presigned URLs):
 }
 ```
 
-Completion request:
+Start response example — Cloudinary free tier (`strategy: "direct_signed"`):
 ```json
 {
+  "uploadId": "0194b7d2-8a40-7c1e-9a21-000000000001",
+  "provider": "cloudinary",
+  "strategy": "direct_signed",
+  "expiresAt": "2026-12-27T10:00:00Z",
+  "uploadUrl": "https://api.cloudinary.com/v1_1/<cloudName>/video/upload",
+  "fields": {
+    "api_key": "...",
+    "public_id": "fr4m3/originals/<videoId>/1/source",
+    "signature": "<sha1-hex>",
+    "timestamp": "1798276543",
+    "type": "authenticated"
+  }
+}
+```
+
+Completion request (discriminated union on `strategy`):
+```json
+{
+  "strategy": "multipart",
   "parts": [
     { "partNumber": 1, "etag": "\"provider-etag\"" },
     { "partNumber": 2, "etag": "\"provider-etag\"" }
   ]
+}
+```
+```json
+{
+  "strategy": "direct_signed"
 }
 ```
 
@@ -316,8 +342,9 @@ Heartbeat example:
 | `GET` | `/admin/jobs` | `admin` | Inspect failed/stuck jobs |
 | `POST` | `/admin/jobs/:jobId/retry` | `admin` | Audited retry |
 | `GET` | `/admin/health/queues` | `admin` / operator | Queue health summary |
+| `POST` | `/webhooks/processing` | HMAC-SHA256 | Inbound processing completion/failure webhook (`X-FR4M3-Timestamp`, `X-FR4M3-Signature`, 5-min replay window) |
 | `GET` | `/health/live` | public | Process liveness (do not fail on temporary downstream outage) |
-| `GET` | `/health/ready` | public | Dependency readiness |
+| `GET` | `/health/ready` | public | Dependency readiness (`postgres`, `rabbitmq`) |
 
 ### 6. Error format & codes
 
@@ -334,7 +361,7 @@ Heartbeat example:
 
 Status codes: `400`, `401`, `403`, `404`, `409`, `413`, `415`, `422`, `429`, `500`, `503`.
 
-Initial error codes: `VALIDATION_ERROR`, `AUTH_INVALID_CREDENTIALS`, `AUTH_TOKEN_EXPIRED`, `AUTH_TOKEN_REUSED`, `FORBIDDEN`, `VIDEO_NOT_FOUND`, `UPLOAD_NOT_FOUND`, `UPLOAD_EXPIRED`, `UPLOAD_TOO_LARGE`, `UPLOAD_PART_MISMATCH`, `UNSUPPORTED_MEDIA`, `VIDEO_NOT_READY`, `PLAYBACK_TOKEN_INVALID`, `RATE_LIMITED`, `DEPENDENCY_UNAVAILABLE`, `INTERNAL_ERROR`.
+Error codes: `VALIDATION_ERROR`, `EMAIL_ALREADY_EXISTS`, `AUTH_REQUIRED`, `AUTH_INVALID_CREDENTIALS`, `AUTH_TOKEN_INVALID`, `AUTH_TOKEN_EXPIRED`, `AUTH_TOKEN_REUSED`, `FORBIDDEN`, `USER_NOT_FOUND`, `VIDEO_NOT_FOUND`, `UPLOAD_NOT_FOUND`, `UPLOAD_EXPIRED`, `UPLOAD_ALREADY_ACTIVE`, `UPLOAD_TOO_LARGE`, `UPLOAD_PART_MISMATCH`, `UPLOAD_PROVIDER_MISMATCH`, `IDEMPOTENCY_KEY_CONFLICT`, `INVALID_STATE_TRANSITION`, `INVALID_WEBHOOK_SIGNATURE`, `UNSUPPORTED_MEDIA`, `VIDEO_NOT_READY`, `PLAYBACK_TOKEN_INVALID`, `RATE_LIMITED`, `DEPENDENCY_UNAVAILABLE`, `INTERNAL_ERROR`.
 
 ---
 
@@ -363,12 +390,21 @@ Do not send the same workload to both brokers without a clear requirement. All m
 
 ### 8. RabbitMQ queues & consumer rules
 
-Initial queues (exact retry topology implemented with retry exchange + TTL queues):
+Exchanges: `fr4m3.jobs` (direct, durable) and `fr4m3.dlx` (direct, durable).
+
+Queues (implemented in `@fr4m3/messaging`):
 - `video.transcode`
 - `video.transcode.retry.30s`, `video.transcode.retry.2m`, `video.transcode.retry.10m`
-- `video.caption` (P1)
-- `video.thumbnail` (P2 optional)
+- `video.notify` (completion/failure alerts → SMTP + signed outbound webhook)
+- `video.notify.retry.30s`, `video.notify.retry.2m`
+- `video.caption` (P1, planned)
+- `video.thumbnail` (P2 optional, planned)
 - `jobs.dead-letter`
+
+Event-to-queue routing (`outbox.event_type`):
+- `video.transcode.requested` → `video.transcode`
+- `video.processing.completed` → `video.notify`
+- `video.processing.failed` → `video.notify`
 
 Transcode job payload:
 ```json

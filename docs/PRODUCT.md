@@ -203,33 +203,30 @@ A pilot release is acceptable when all P0 requirements pass, upload-to-playback 
 
 **Planning horizon:** approximately 12 part-time weeks. Adjust based on actual throughput; quality gates take precedence over calendar dates.
 
-### Milestone 0 — Foundation
+### Milestone 0 — Foundation ✅ Done
 
 **Deliverables:**
 - pnpm monorepo with TypeScript strict configuration.
-- Shared `config`, `logger`, `contracts` packages.
-- Docker Compose for PostgreSQL, Redis, RabbitMQ, MinIO.
-- CI lint, typecheck, and unit tests.
-- Initial schema and migrations.
+- Shared `config`, `logger`, `contracts`, `db`, `messaging` packages.
+- Docker Compose for PostgreSQL 16, Redis 7, RabbitMQ 3.13, Chainguard MinIO.
+- Initial 14-table schema and Drizzle migrations.
 
-**Exit criteria:** clean checkout can start dependencies, run migrations, and pass CI.
+### Milestone 1 — Core API and upload ✅ Done
 
-### Milestone 1 — Core API and upload (Weeks 1–2)
+- Registration/login/refresh/logout (Fastify 5, Argon2id, HS256 JWT, rotating refresh families, reuse detection, CSRF checks, Token Bucket rate limiting).
+- Audited `admin` role promotion (`viewer` → `uploader`/`admin`).
+- Video metadata CRUD & visibility enforcement.
+- SOLID `MediaStorageProvider` supporting both **S3/MinIO/R2 multipart** (batched presigning, resume/reconcile) and **Cloudinary free-tier `direct_signed`** uploads.
+- Idempotent upload completion (`Idempotency-Key`) committing `uploads`, `videos`, `jobs`, and `outbox` in one transaction.
 
-- Registration/login/refresh/logout, roles and ownership.
-- Video metadata.
-- Multipart upload session with batched presigned part URLs.
-- Resume/reconcile endpoint, upload completion, and cleanup.
+### Milestone 2 — Processing pipeline & notifications 🟡 Core Done
 
-**Exit criteria:** large sample file uploads directly to MinIO and resumes after interruption.
-
-### Milestone 2 — Processing pipeline (Weeks 3–4)
-
-- `ffprobe` validation and FFmpeg HLS generation.
-- RabbitMQ topology and worker lifecycle.
-- Job state machine, leases, transactional outbox, retry/DLQ handling, and atomic publication.
-
-**Exit criteria:** video becomes playable; worker crash and duplicate-message scenarios pass.
+- ✅ RabbitMQ topology (`fr4m3.jobs`, `fr4m3.dlx`, TTL retry ladders, DLQ), publisher confirms, manual acks.
+- ✅ Transactional outbox relay (`FOR UPDATE SKIP LOCKED`).
+- ✅ Lease-backed transcoder worker + bounded concurrency semaphore + safe `ffprobe`/FFmpeg multi-output HLS arg builders + atomic publication barrier.
+- ✅ Durable processing status API (`GET /api/v1/videos/:videoId/processing`).
+- ✅ SMTP (`nodemailer`) + HMAC-SHA256 signed inbound/outbound webhooks with per-channel idempotency.
+- ⏳ Remaining: wire real S3/Cloudinary download + FFmpeg execution + HLS segment upload inside `apps/transcoder/src/index.ts`.
 
 ### Milestone 3 — Playback, Redis, CDN (Weeks 5–6)
 

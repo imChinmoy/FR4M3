@@ -8,7 +8,7 @@
 
 | Environment | Infrastructure | Purpose |
 |---|---|---|
-| Local | Docker Compose, MinIO | Fast development and integration tests |
+| Local | Docker Compose (PostgreSQL 16, Redis 7, RabbitMQ 3.13, Chainguard non-root MinIO `cgr.dev/chainguard/minio:latest`) | Fast development and integration tests (note: official `minio/minio` was removed from Docker Hub / restricted on Quay) |
 | CI | Ephemeral containers / Testcontainers | Repeatable validation |
 | Staging | Small VPS / k3s or Compose | Deployment and smoke tests |
 | Production / pilot | k3s on VPS + managed edge/object storage | Real pilot (single-node = not HA) |

@@ -11,7 +11,7 @@ ADRs capture decisions, context, alternatives, and consequences. A decision can 
 | [ADR-003](#adr-003-rabbitmq-for-background-jobs) | RabbitMQ for background jobs | Accepted | 2026-12-26 |
 | [ADR-004](#adr-004-redpanda-for-event-streams) | Redpanda for event streams | Proposed | 2026-12-26 |
 | [ADR-005](#adr-005-transactional-outbox) | Transactional outbox | Accepted | 2026-12-26 |
-| [ADR-006](#adr-006-direct-multipart-upload) | Direct multipart upload | Accepted | 2026-12-26 |
+| [ADR-006](#adr-006-direct-upload-via-solid-provider-abstraction) | Direct upload via SOLID provider abstraction | Accepted | 2026-12-26 |
 | [ADR-007](#adr-007-hls-and-immutable-versioned-media) | HLS and immutable versioned media | Accepted | 2026-12-26 |
 | [ADR-008](#adr-008-redis-is-disposable-infrastructure) | Redis is disposable infrastructure | Accepted | 2026-12-26 |
 | [ADR-009](#adr-009-sse-for-one-way-progress) | SSE for one-way progress | Accepted | 2026-12-26 |
@@ -85,15 +85,15 @@ ADRs capture decisions, context, alternatives, and consequences. A decision can 
 
 ---
 
-## ADR-006: Direct multipart upload
+## ADR-006: Direct upload via SOLID provider abstraction
 
 - **Status:** Accepted · **Date:** 2026-12-26
 
-**Context:** Large uploads should not consume API memory, bandwidth, or request timeouts.
+**Context:** Large uploads should not consume API memory, bandwidth, or request timeouts, and the project should support both S3-compatible object storage (MinIO / R2 / AWS S3) and free-tier alternatives like Cloudinary without rewriting upload business logic.
 
-**Decision:** The API creates a multipart upload and issues scoped presigned part URLs (batched/on-demand for large files). The browser transfers parts directly to private object storage.
+**Decision:** Define a base `MediaStorageProvider` port and a segregated `MultipartUploadProvider` capability (ISP). S3/MinIO/R2 uses presigned multipart uploads; Cloudinary uses `direct_signed` authenticated uploads. Both transfer media directly from client to storage and verify assets before committing jobs/outbox.
 
-**Consequences:** Client must reconcile parts, handle expiry, and complete uploads safely. CORS, checksum support, and provider limits must be tested.
+**Consequences:** Client handles the strategy returned by session creation (`multipart` vs `direct_signed`). Adding future providers requires only a new adapter and one factory branch.
 
 ---
 
