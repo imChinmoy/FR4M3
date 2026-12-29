@@ -1,0 +1,7 @@
+$kind: collection
+name: 06 Processing & Webhooks
+description: |-
+  Durable PostgreSQL processing status API and HMAC-SHA256 inbound completion webhook.
+
+  **Pending endpoint (M3):** `GET /api/v1/videos/:videoId/events` (SSE stream).
+order: 6000

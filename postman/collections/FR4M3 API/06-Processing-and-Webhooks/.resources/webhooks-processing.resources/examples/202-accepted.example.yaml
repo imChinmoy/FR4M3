@@ -1,0 +1,45 @@
+$kind: http-example
+name: 202 Accepted
+request:
+  method: POST
+  url: '{{base_url}}/api/v1/webhooks/processing'
+  headers:
+  - key: Content-Type
+    value: application/json
+  - key: X-FR4M3-Timestamp
+    value: '{{webhookTimestamp}}'
+    description: Unix epoch seconds (set by pre-request script); must be within 5 minutes of server clock
+  - key: X-FR4M3-Signature
+    value: '{{webhookSignature}}'
+    description: sha256=HMAC_SHA256(secret, '<timestamp>.<rawBody>')
+  body:
+    type: json
+    content: |-
+      {
+        "eventId": "0194b7d2-8a40-7c1e-9a21-000000000099",
+        "videoId": "{{videoId}}",
+        "status": "published",
+        "version": 1,
+        "durationSeconds": 120,
+        "renditions": [
+          "360",
+          "720"
+        ],
+        "occurredAt": "2026-12-29T09:30:00Z"
+      }
+response:
+  statusCode: 202
+  statusText: Accepted
+  headers:
+  - key: Content-Type
+    value: application/json
+  - key: x-trace-id
+    value: 0194b7d2-9999-7f00-8000-000000000005
+  body:
+    type: json
+    content: |-
+      {
+        "accepted": true,
+        "eventId": "0194b7d2-8a40-7c1e-9a21-000000000099"
+      }
+order: 1000

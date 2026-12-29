@@ -1,0 +1,46 @@
+$kind: http-example
+name: 409 Conflict (Idempotency Key Mismatch)
+request:
+  method: POST
+  url: '{{base_url}}/api/v1/videos/:videoId/uploads/:uploadId/complete'
+  headers:
+  - key: Content-Type
+    value: application/json
+  - key: Idempotency-Key
+    value: audit-complete-001
+    description: Replays cached response on identical retry; returns 409 IDEMPOTENCY_KEY_CONFLICT on mismatched payload.
+  body:
+    type: json
+    content: |-
+      {
+        "strategy": "multipart",
+        "parts": [
+          {
+            "partNumber": 1,
+            "etag": "\"e1\""
+          },
+          {
+            "partNumber": 2,
+            "etag": "\"e2\""
+          }
+        ]
+      }
+response:
+  statusCode: 409
+  statusText: Conflict
+  headers:
+  - key: Content-Type
+    value: application/json
+  - key: x-trace-id
+    value: 0194b7d2-9999-7f00-8000-000000000005
+  body:
+    type: json
+    content: |-
+      {
+        "error": {
+          "code": "IDEMPOTENCY_KEY_CONFLICT",
+          "message": "Idempotency-Key was already used with a different request payload.",
+          "traceId": "0194b7d2-9999-7f00-8000-000000000005"
+        }
+      }
+order: 2000

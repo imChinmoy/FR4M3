@@ -1,0 +1,24 @@
+$kind: http-request
+name: GET /api/v1/admin/users
+description: Cursor-paginated user directory for `admin` accounts. Ordered newest-first by UUIDv7 `id`.
+method: GET
+url: '{{base_url}}/api/v1/admin/users?limit=10&role=viewer'
+order: 1000
+queryParams:
+- key: limit
+  value: '10'
+  description: Page size (1–100, default 20)
+- key: role
+  value: viewer
+  description: 'Optional filter: viewer | uploader | admin'
+- key: cursor
+  value: ''
+  disabled: true
+  description: Optional UUIDv7 cursor from previous nextCursor
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: |-
+    pm.test('status is 200', () => pm.response.to.have.status(200));
+    pm.test('returns users array', () => pm.expect(pm.response.json().users).to.be.an('array'));
+examples: ./.resources/admin-list-users.resources/examples

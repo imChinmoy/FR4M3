@@ -1,0 +1,19 @@
+$kind: http-request
+name: POST /api/v1/auth/refresh
+description: Atomically rotates `fr4m3_refresh` cookie and reloads live role from PostgreSQL. Requires valid `Origin` header
+  (CSRF protection). Replaying a revoked/rotated token revokes the entire token family and returns `401 AUTH_TOKEN_REUSED`.
+method: POST
+url: '{{base_url}}/api/v1/auth/refresh'
+order: 4000
+auth:
+  type: noauth
+headers:
+- key: Origin
+  value: '{{origin}}'
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: |-
+    pm.test('status is 200', () => pm.response.to.have.status(200));
+    pm.test('returns refreshed user', () => pm.expect(pm.response.json().user.id).to.be.a('string'));
+examples: ./.resources/auth-refresh.resources/examples

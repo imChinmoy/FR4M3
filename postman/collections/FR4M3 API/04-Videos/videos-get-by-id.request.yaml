@@ -1,0 +1,18 @@
+$kind: http-request
+name: GET /api/v1/videos/:videoId
+description: Reads metadata for a single video. Returns `404 VIDEO_NOT_FOUND` for missing, deleted, or unauthorized `private`
+  videos so existence is never leaked.
+method: GET
+url: '{{base_url}}/api/v1/videos/:videoId'
+order: 3000
+pathVariables:
+- key: videoId
+  value: '{{videoId}}'
+  description: Video UUIDv7
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: |-
+    pm.test('status is 200', () => pm.response.to.have.status(200));
+    pm.test('returns matching video id', () => pm.expect(pm.response.json().video.id).to.eql(pm.variables.get('videoId')));
+examples: ./.resources/videos-get-by-id.resources/examples

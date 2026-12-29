@@ -1,0 +1,31 @@
+$kind: http-example
+name: 200 OK
+request:
+  method: GET
+  url: '{{base_url}}/api/v1/videos/:videoId'
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+  - key: Content-Type
+    value: application/json
+  - key: x-trace-id
+    value: 0194b7d2-9999-7f00-8000-000000000005
+  body:
+    type: json
+    content: |-
+      {
+        "video": {
+          "id": "0194b7d2-8a40-7c1e-9a21-000000000020",
+          "ownerId": "0194b7d2-8a40-7c1e-9a21-000000000010",
+          "title": "Audit Lecture 1: Distributed Systems",
+          "description": "Sample lecture created during API audit.",
+          "visibility": "private",
+          "status": "uploading",
+          "durationSeconds": null,
+          "publishedVersion": null,
+          "createdAt": "2026-12-29T09:30:00.000Z",
+          "updatedAt": "2026-12-29T09:30:00.000Z"
+        }
+      }
+order: 1000

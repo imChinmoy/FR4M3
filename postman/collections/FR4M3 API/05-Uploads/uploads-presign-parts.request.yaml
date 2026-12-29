@@ -1,0 +1,30 @@
+$kind: http-request
+name: POST /api/v1/videos/:videoId/uploads/:uploadId/parts/presign
+description: Issues presigned upload URLs for a requested batch of part numbers (1–50 per call). Multipart providers only;
+  returns `400 UPLOAD_PROVIDER_MISMATCH` on Cloudinary `direct_signed`.
+method: POST
+url: '{{base_url}}/api/v1/videos/:videoId/uploads/:uploadId/parts/presign'
+order: 2000
+headers:
+- key: Content-Type
+  value: application/json
+pathVariables:
+- key: videoId
+  value: '{{videoId}}'
+- key: uploadId
+  value: '{{uploadId}}'
+body:
+  type: json
+  content: |-
+    {
+      "partNumbers": [
+        2
+      ]
+    }
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: |-
+    pm.test('status is 200', () => pm.response.to.have.status(200));
+    pm.test('returns parts array', () => pm.expect(pm.response.json().parts).to.be.an('array'));
+examples: ./.resources/uploads-presign-parts.resources/examples

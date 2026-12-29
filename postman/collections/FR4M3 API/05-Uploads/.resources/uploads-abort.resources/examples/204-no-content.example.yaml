@@ -1,0 +1,15 @@
+$kind: http-example
+name: 204 No Content
+request:
+  method: DELETE
+  url: '{{base_url}}/api/v1/videos/:videoId/uploads/:uploadId'
+response:
+  statusCode: 204
+  statusText: No Content
+  headers:
+  - key: x-trace-id
+    value: 0194b7d2-9999-7f00-8000-000000000005
+  body:
+    type: text
+    content: ''
+order: 1000

@@ -1,0 +1,17 @@
+$kind: http-request
+name: GET /health/live
+description: Process liveness probe. Always returns `200` while the Fastify process is alive; never fails due to transient
+  downstream outages.
+method: GET
+url: '{{base_url}}/health/live'
+order: 1000
+auth:
+  type: noauth
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: |-
+    pm.test('status is 200', () => pm.response.to.have.status(200));
+    pm.test('body reports ok', () => pm.expect(pm.response.json().status).to.eql('ok'));
+    pm.test('x-trace-id header is UUID', () => pm.expect(pm.response.headers.get('x-trace-id')).to.match(/^[0-9a-f-]{36}$/i));
+examples: ./.resources/health-live.resources/examples

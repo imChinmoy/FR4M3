@@ -1,0 +1,20 @@
+$kind: http-request
+name: GET /health/ready
+description: 'Readiness probe checking required dependencies (`postgres`, `rabbitmq`). Returns `200` when all checks report
+  `ok`, or `503` with `status: "degraded"` otherwise.'
+method: GET
+url: '{{base_url}}/health/ready'
+order: 2000
+auth:
+  type: noauth
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: |-
+    pm.test('status is 200 or 503', () => pm.expect([200, 503]).to.include(pm.response.code));
+    const body = pm.response.json();
+    pm.test('contains checks object and traceId', () => {
+      pm.expect(body.checks).to.be.an('object');
+      pm.expect(body.traceId).to.be.a('string');
+    });
+examples: ./.resources/health-ready.resources/examples

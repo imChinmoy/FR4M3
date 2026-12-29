@@ -1,0 +1,35 @@
+$kind: http-example
+name: 201 Created
+request:
+  method: POST
+  url: '{{base_url}}/api/v1/auth/register'
+  headers:
+  - key: Content-Type
+    value: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "email": "{{test_email}}",
+        "password": "{{test_password}}"
+      }
+response:
+  statusCode: 201
+  statusText: Created
+  headers:
+  - key: Content-Type
+    value: application/json
+  - key: x-trace-id
+    value: 0194b7d2-9999-7f00-8000-000000000005
+  body:
+    type: json
+    content: |-
+      {
+        "user": {
+          "id": "0194b7d2-8a40-7c1e-9a21-000000000010",
+          "email": "audit-user@fr4m3.test",
+          "role": "viewer",
+          "createdAt": "2026-12-29T09:30:00.000Z"
+        }
+      }
+order: 1000

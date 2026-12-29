@@ -1,0 +1,28 @@
+$kind: http-example
+name: 200 OK
+request:
+  method: GET
+  url: '{{base_url}}/api/v1/admin/users?limit=10&role=viewer'
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+  - key: Content-Type
+    value: application/json
+  - key: x-trace-id
+    value: 0194b7d2-9999-7f00-8000-000000000005
+  body:
+    type: json
+    content: |-
+      {
+        "users": [
+          {
+            "id": "0194b7d2-8a40-7c1e-9a21-000000000010",
+            "email": "audit-user@fr4m3.test",
+            "role": "viewer",
+            "createdAt": "2026-12-29T09:30:00.000Z"
+          }
+        ],
+        "nextCursor": null
+      }
+order: 1000

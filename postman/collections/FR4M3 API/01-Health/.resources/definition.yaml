@@ -1,0 +1,4 @@
+$kind: collection
+name: 01 Health & Info
+description: Public liveness, dependency readiness, and API version discovery endpoints.
+order: 1000

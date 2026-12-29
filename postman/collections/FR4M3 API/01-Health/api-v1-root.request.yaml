@@ -1,0 +1,19 @@
+$kind: http-request
+name: GET /api/v1/
+description: API v1 root metadata endpoint returning service name, version, and correlation `traceId`.
+method: GET
+url: '{{base_url}}/api/v1/'
+order: 3000
+auth:
+  type: noauth
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: |-
+    pm.test('status is 200', () => pm.response.to.have.status(200));
+    const body = pm.response.json();
+    pm.test('service is fr4m3-api v1', () => {
+      pm.expect(body.service).to.eql('fr4m3-api');
+      pm.expect(body.version).to.eql('v1');
+    });
+examples: ./.resources/api-v1-root.resources/examples

@@ -1,0 +1,17 @@
+$kind: http-request
+name: DELETE /api/v1/videos/:videoId/uploads/:uploadId
+description: Aborts an active upload session on the storage provider and marks it `aborted` in PostgreSQL. Idempotent if already
+  `aborted`; returns `409 INVALID_STATE_TRANSITION` if already `completed`.
+method: DELETE
+url: '{{base_url}}/api/v1/videos/:videoId/uploads/:uploadId'
+order: 5000
+pathVariables:
+- key: videoId
+  value: '{{videoId}}'
+- key: uploadId
+  value: '{{uploadId}}'
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: pm.test('status is 204', () => pm.response.to.have.status(204));
+examples: ./.resources/uploads-abort.resources/examples

@@ -1,0 +1,47 @@
+name: FR4M3 Local
+values:
+- key: base_url
+  value: http://localhost:3000
+  enabled: true
+  type: default
+  description: FR4M3 Fastify API base URL
+- key: origin
+  value: http://localhost:3000
+  enabled: true
+  type: default
+  description: Allowed Origin header for CSRF-protected auth routes
+- key: test_email
+  value: audit-user@fr4m3.test
+  enabled: true
+  type: default
+  description: Sample test user email (registered as viewer)
+- key: test_password
+  value: ''
+  enabled: true
+  type: secret
+  description: Test account password (>= 10 chars). Supply locally; do not commit real secrets.
+- key: userId
+  value: ''
+  enabled: true
+  type: default
+  description: Populated automatically by POST /auth/register or /auth/login
+- key: videoId
+  value: ''
+  enabled: true
+  type: default
+  description: Populated automatically by POST /videos
+- key: uploadId
+  value: ''
+  enabled: true
+  type: default
+  description: Populated automatically by POST /videos/:videoId/uploads
+- key: accessToken
+  value: ''
+  enabled: false
+  type: secret
+  description: Optional Bearer token fallback for CLI/API clients (cookie auth is used by default)
+- key: webhook_secret
+  value: ''
+  enabled: true
+  type: secret
+  description: Matches NOTIFICATION_WEBHOOK_SECRET (>= 16 chars) for signing POST /webhooks/processing

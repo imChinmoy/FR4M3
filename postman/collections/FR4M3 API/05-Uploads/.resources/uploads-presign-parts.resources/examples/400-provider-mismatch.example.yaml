@@ -1,0 +1,35 @@
+$kind: http-example
+name: 400 Bad Request (Non-multipart Provider)
+request:
+  method: POST
+  url: '{{base_url}}/api/v1/videos/:videoId/uploads/:uploadId/parts/presign'
+  headers:
+  - key: Content-Type
+    value: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "partNumbers": [
+          2
+        ]
+      }
+response:
+  statusCode: 400
+  statusText: Bad Request
+  headers:
+  - key: Content-Type
+    value: application/json
+  - key: x-trace-id
+    value: 0194b7d2-9999-7f00-8000-000000000005
+  body:
+    type: json
+    content: |-
+      {
+        "error": {
+          "code": "UPLOAD_PROVIDER_MISMATCH",
+          "message": "Provider \"cloudinary\" does not support multipart part presigning.",
+          "traceId": "0194b7d2-9999-7f00-8000-000000000005"
+        }
+      }
+order: 2000

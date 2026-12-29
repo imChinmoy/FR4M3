@@ -1,0 +1,28 @@
+$kind: http-request
+name: PATCH /api/v1/admin/users/:userId
+description: Updates a user's role (`viewer` | `uploader` | `admin`) and writes an `audit_logs` entry (`user.role_updated`)
+  in the same PostgreSQL transaction. The target user should call `POST /auth/refresh` to receive a new access token carrying
+  the updated role claim.
+method: PATCH
+url: '{{base_url}}/api/v1/admin/users/:userId'
+order: 2000
+headers:
+- key: Content-Type
+  value: application/json
+pathVariables:
+- key: userId
+  value: '{{userId}}'
+  description: Target user UUIDv7
+body:
+  type: json
+  content: |-
+    {
+      "role": "uploader"
+    }
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: |-
+    pm.test('status is 200', () => pm.response.to.have.status(200));
+    pm.test('role updated', () => pm.expect(pm.response.json().user.role).to.eql('uploader'));
+examples: ./.resources/admin-update-user-role.resources/examples

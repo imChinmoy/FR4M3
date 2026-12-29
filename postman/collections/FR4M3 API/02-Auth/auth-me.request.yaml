@@ -1,0 +1,14 @@
+$kind: http-request
+name: GET /api/v1/auth/me
+description: 'Returns the currently authenticated user profile. Accepts either `fr4m3_access` cookie or `Authorization: Bearer
+  <token>`.'
+method: GET
+url: '{{base_url}}/api/v1/auth/me'
+order: 3000
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: |-
+    pm.test('status is 200', () => pm.response.to.have.status(200));
+    pm.test('returns authenticated user', () => pm.expect(pm.response.json().user.email).to.be.a('string'));
+examples: ./.resources/auth-me.resources/examples

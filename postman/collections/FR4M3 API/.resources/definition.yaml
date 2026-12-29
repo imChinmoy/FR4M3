@@ -1,0 +1,52 @@
+$kind: collection
+name: FR4M3 API
+description: |-
+  # FR4M3 API Reference & Audit Collection
+
+  **Distributed Video Processing and Delivery Platform** — Fastify 5 REST API (`/api/v1`).
+
+  ## Authentication & Security
+  - **Cookies (default):** `HttpOnly`, `SameSite=Lax`, `Secure` (prod) cookies:
+    - `fr4m3_access` (scoped to `/`, HS256 JWT, default TTL 15 min)
+    - `fr4m3_refresh` (scoped to `/api/v1/auth`, rotated atomically on refresh; reuse revokes the entire token family)
+  - **Bearer fallback:** `Authorization: Bearer <accessToken>` is accepted on all `requireAuth` routes.
+  - **CSRF protection:** `Origin` (or `Sec-Fetch-Site`) is validated on `POST /api/v1/auth/refresh` and `POST /api/v1/auth/logout`.
+  - **RBAC roles:** `viewer` (default on registration), `uploader`, `admin`.
+  - **Inbound webhook:** `POST /api/v1/webhooks/processing` verifies `X-FR4M3-Timestamp` + `X-FR4M3-Signature` (`sha256=<hex>` over `<ts>.<rawBody>`, 5-minute replay window).
+
+  ## Standard Error Envelope
+  All error responses (`4xx`/`5xx`) share this structure and echo `x-trace-id`:
+  ```json
+  {
+    "error": {
+      "code": "VALIDATION_ERROR",
+      "message": "Request validation failed.",
+      "traceId": "0194b7d2-9999-7f00-8000-000000000005",
+      "details": {}
+    }
+  }
+  ```
+
+  ## Implementation Audit (22 Implemented · 8 Pending)
+  - **Implemented:** Health (3), Auth (5), Admin users (2), Videos CRUD (5), Uploads (5), Processing status (1), Inbound webhook (1).
+  - **Pending (M3–M4 / Admin Jobs):**
+    - `GET /api/v1/videos/:videoId/stats`
+    - `GET /api/v1/videos/:videoId/events` (SSE progress stream via Redis Pub/Sub)
+    - `POST /api/v1/videos/:videoId/playback` (tokenized HLS manifest URL)
+    - `POST /api/v1/videos/:videoId/heartbeat` (Redpanda `watch.events` ingestion)
+    - `GET /api/v1/videos/:videoId/watch-progress`
+    - `GET /api/v1/admin/jobs`
+    - `POST /api/v1/admin/jobs/:jobId/retry`
+    - `GET /api/v1/admin/health/queues`
+
+  ## Known Audit Notes
+  - `POST /api/v1/webhooks/processing` currently verifies HMAC against `JSON.stringify(request.body ?? {})` rather than raw request bytes — canonical JSON formatting is required until switched to raw-body capture.
+  - `NOTIFICATION_WEBHOOK_SECRET` must be set (>= 16 chars) in `.env` or the webhook route returns `503 DEPENDENCY_UNAVAILABLE`.
+  - `Idempotency-Key` is accepted (and stored/enforced when provided) on `POST /videos/:videoId/uploads/:uploadId/complete`, though `docs/CONTRACTS.md` specifies it as required for retryable unsafe mutations.
+variables:
+- key: base_url
+  value: http://localhost:3000
+  description: Default local API URL (override with environment)
+- key: origin
+  value: http://localhost:3000
+  description: Default Origin header for auth refresh/logout

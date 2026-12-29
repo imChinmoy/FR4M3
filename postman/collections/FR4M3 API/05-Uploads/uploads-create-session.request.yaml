@@ -1,0 +1,35 @@
+$kind: http-request
+name: POST /api/v1/videos/:videoId/uploads
+description: 'Creates an upload session (only one active upload per video). Enforces weighted Token Bucket admission control
+  (`cost = MiB requested`). Returns presigned part URLs (`strategy: "multipart"`) for S3/MinIO/R2, or signed form fields (`strategy:
+  "direct_signed"`) for Cloudinary.'
+method: POST
+url: '{{base_url}}/api/v1/videos/:videoId/uploads'
+order: 1000
+headers:
+- key: Content-Type
+  value: application/json
+pathVariables:
+- key: videoId
+  value: '{{videoId}}'
+  description: Owned video UUIDv7 in uploading status
+body:
+  type: json
+  content: |-
+    {
+      "expectedSizeBytes": 12582912,
+      "contentType": "video/mp4",
+      "initialPartCount": 2
+    }
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: |-
+    pm.test('status is 201', () => pm.response.to.have.status(201));
+    const body = pm.response.json();
+    pm.test('returns uploadId and strategy', () => {
+      pm.expect(body.uploadId).to.be.a('string');
+      pm.expect(['multipart', 'direct_signed']).to.include(body.strategy);
+    });
+    pm.environment.set('uploadId', body.uploadId);
+examples: ./.resources/uploads-create-session.resources/examples

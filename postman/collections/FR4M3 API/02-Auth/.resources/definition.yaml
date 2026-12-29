@@ -1,0 +1,5 @@
+$kind: collection
+name: 02 Authentication
+description: Cookie-based authentication (with Bearer fallback), Argon2id password hashing, refresh-token rotation with reuse
+  detection, and CSRF Origin checks.
+order: 2000

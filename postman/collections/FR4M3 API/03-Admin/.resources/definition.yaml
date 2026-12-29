@@ -1,0 +1,7 @@
+$kind: collection
+name: 03 Admin
+description: |-
+  Requires `admin` role. Implemented: user listing and audited role promotion.
+
+  **Pending endpoints (not yet implemented):** `GET /admin/jobs`, `POST /admin/jobs/:jobId/retry`, `GET /admin/health/queues`.
+order: 3000

@@ -1,0 +1,21 @@
+$kind: http-request
+name: DELETE /api/v1/videos/:videoId
+description: Begins audited deletion by transitioning the video to `deleting` and recording `video.delete_requested` in `audit_logs`.
+  Allowed only from `published` or `failed` status (`409 INVALID_STATE_TRANSITION` from `uploading`/`processing`). Idempotent
+  when already `deleting`.
+method: DELETE
+url: '{{base_url}}/api/v1/videos/:videoId'
+order: 5000
+pathVariables:
+- key: videoId
+  value: '{{videoId}}'
+  description: Video UUIDv7
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: |-
+    pm.test('status is 200 or 409', () => pm.expect([200, 409]).to.include(pm.response.code));
+    if (pm.response.code === 200) {
+      pm.test('status is deleting', () => pm.expect(pm.response.json().video.status).to.eql('deleting'));
+    }
+examples: ./.resources/videos-delete.resources/examples

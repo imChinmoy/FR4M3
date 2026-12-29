@@ -1,0 +1,28 @@
+$kind: http-request
+name: POST /api/v1/videos
+description: 'Creates a video record in `uploading` status with a server-generated `sourceObjectKey` (`originals/{videoId}/1/source`).
+  Requires `uploader` or `admin` role and `consentConfirmed: true`.'
+method: POST
+url: '{{base_url}}/api/v1/videos'
+order: 1000
+headers:
+- key: Content-Type
+  value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "title": "Audit Lecture 1: Distributed Systems",
+      "description": "Sample lecture created during API audit.",
+      "visibility": "private",
+      "consentConfirmed": true
+    }
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: |-
+    pm.test('status is 201', () => pm.response.to.have.status(201));
+    const v = pm.response.json().video;
+    pm.test('initial status is uploading', () => pm.expect(v.status).to.eql('uploading'));
+    pm.environment.set('videoId', v.id);
+examples: ./.resources/videos-create.resources/examples

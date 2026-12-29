@@ -1,0 +1,41 @@
+$kind: http-request
+name: POST /api/v1/videos/:videoId/uploads/:uploadId/complete
+description: Verifies uploaded object in storage and atomically commits `uploads=completed`, `videos=processing`, `jobs` (`transcode`),
+  and `outbox` (`video.transcode.requested`). Use `{"strategy":"direct_signed"}` for Cloudinary.
+method: POST
+url: '{{base_url}}/api/v1/videos/:videoId/uploads/:uploadId/complete'
+order: 4000
+headers:
+- key: Content-Type
+  value: application/json
+- key: Idempotency-Key
+  value: audit-complete-001
+  description: Replays cached response on identical retry; returns 409 IDEMPOTENCY_KEY_CONFLICT on mismatched payload.
+pathVariables:
+- key: videoId
+  value: '{{videoId}}'
+- key: uploadId
+  value: '{{uploadId}}'
+body:
+  type: json
+  content: |-
+    {
+      "strategy": "multipart",
+      "parts": [
+        {
+          "partNumber": 1,
+          "etag": "\"e1\""
+        },
+        {
+          "partNumber": 2,
+          "etag": "\"e2\""
+        }
+      ]
+    }
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: |-
+    pm.test('status is 200', () => pm.response.to.have.status(200));
+    pm.test('video moved to processing', () => pm.expect(pm.response.json().videoStatus).to.eql('processing'));
+examples: ./.resources/uploads-complete.resources/examples

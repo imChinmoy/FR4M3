@@ -1,0 +1,52 @@
+$kind: http-request
+name: POST /api/v1/webhooks/processing
+description: 'Inbound completion/failure callback from external media pipelines. Verifies HMAC-SHA256 signature using `NOTIFICATION_WEBHOOK_SECRET`
+  (returns `503 DEPENDENCY_UNAVAILABLE` if unset). Note: the pre-request script signs `JSON.stringify(JSON.parse(rawBody))`
+  to match the server''s current `JSON.stringify(request.body ?? {})` verification.'
+method: POST
+url: '{{base_url}}/api/v1/webhooks/processing'
+order: 2000
+auth:
+  type: noauth
+headers:
+- key: Content-Type
+  value: application/json
+- key: X-FR4M3-Timestamp
+  value: '{{webhookTimestamp}}'
+  description: Unix epoch seconds (set by pre-request script); must be within 5 minutes of server clock
+- key: X-FR4M3-Signature
+  value: '{{webhookSignature}}'
+  description: sha256=HMAC_SHA256(secret, '<timestamp>.<rawBody>')
+body:
+  type: json
+  content: |-
+    {
+      "eventId": "0194b7d2-8a40-7c1e-9a21-000000000099",
+      "videoId": "{{videoId}}",
+      "status": "published",
+      "version": 1,
+      "durationSeconds": 120,
+      "renditions": [
+        "360",
+        "720"
+      ],
+      "occurredAt": "2026-12-29T09:30:00Z"
+    }
+scripts:
+- type: beforeRequest
+  language: text/javascript
+  code: |-
+    const secret = pm.variables.get('webhook_secret');
+    if (!secret) throw new Error('Set webhook_secret in FR4M3 Local environment before sending.');
+    const ts = String(Math.floor(Date.now() / 1000));
+    const resolved = pm.variables.replaceIn(pm.request.body.raw);
+    const canonical = JSON.stringify(JSON.parse(resolved));
+    const sig = 'sha256=' + CryptoJS.HmacSHA256(`${ts}.${canonical}`, secret).toString(CryptoJS.enc.Hex);
+    pm.variables.set('webhookTimestamp', ts);
+    pm.variables.set('webhookSignature', sig);
+- type: afterResponse
+  language: text/javascript
+  code: |-
+    pm.test('status is 202', () => pm.response.to.have.status(202));
+    pm.test('accepted is true', () => pm.expect(pm.response.json().accepted).to.eql(true));
+examples: ./.resources/webhooks-processing.resources/examples

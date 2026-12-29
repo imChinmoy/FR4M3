@@ -1,0 +1,35 @@
+$kind: http-request
+name: POST /api/v1/auth/register
+description: Registers a new account with forced `viewer` role (role escalation fields are ignored). Normalizes email (trim
+  + lowercase), requires password length 10–128, hashes with Argon2id, and sets `HttpOnly` `fr4m3_access` & `fr4m3_refresh`
+  cookies. Token-bucket rate limited.
+method: POST
+url: '{{base_url}}/api/v1/auth/register'
+order: 1000
+auth:
+  type: noauth
+headers:
+- key: Content-Type
+  value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "email": "{{test_email}}",
+      "password": "{{test_password}}"
+    }
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: |-
+    pm.test('status is 201 or 409', () => pm.expect([201, 409]).to.include(pm.response.code));
+    if (pm.response.code === 201) {
+      const user = pm.response.json().user;
+      pm.test('role is forced to viewer', () => pm.expect(user.role).to.eql('viewer'));
+      pm.test('no tokens or hashes leaked in JSON', () => {
+        pm.expect(user.passwordHash).to.be.undefined;
+        pm.expect(pm.response.json().accessToken).to.be.undefined;
+      });
+      pm.environment.set('userId', user.id);
+    }
+examples: ./.resources/auth-register.resources/examples

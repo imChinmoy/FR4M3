@@ -1,0 +1,5 @@
+$kind: collection
+name: 05 Uploads
+description: Provider-agnostic upload pipeline backed by `MediaStorageProvider` (`s3` multipart for MinIO/R2/S3, or `direct_signed`
+  for Cloudinary). Media bytes never pass through the API.
+order: 5000

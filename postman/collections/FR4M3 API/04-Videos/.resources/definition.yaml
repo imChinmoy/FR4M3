@@ -1,0 +1,7 @@
+$kind: collection
+name: 04 Videos
+description: |-
+  Authenticated video metadata CRUD, visibility filtering, ownership enforcement, and audited deletion start.
+
+  **Pending endpoints (M3–M4):** `GET /videos/:videoId/stats`, `POST /videos/:videoId/playback`, `POST /videos/:videoId/heartbeat`, `GET /videos/:videoId/watch-progress`.
+order: 4000

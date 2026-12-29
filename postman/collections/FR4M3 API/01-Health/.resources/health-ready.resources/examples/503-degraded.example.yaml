@@ -1,0 +1,25 @@
+$kind: http-example
+name: 503 Service Unavailable (Degraded)
+request:
+  method: GET
+  url: '{{base_url}}/health/ready'
+response:
+  statusCode: 503
+  statusText: Service Unavailable
+  headers:
+  - key: Content-Type
+    value: application/json
+  - key: x-trace-id
+    value: 0194b7d2-9999-7f00-8000-000000000005
+  body:
+    type: json
+    content: |-
+      {
+        "status": "degraded",
+        "checks": {
+          "postgres": "unavailable",
+          "rabbitmq": "ok"
+        },
+        "traceId": "0194b7d2-9999-7f00-8000-000000000005"
+      }
+order: 2000

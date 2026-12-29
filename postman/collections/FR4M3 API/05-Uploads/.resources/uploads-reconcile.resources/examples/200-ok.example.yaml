@@ -1,0 +1,31 @@
+$kind: http-example
+name: 200 OK
+request:
+  method: GET
+  url: '{{base_url}}/api/v1/videos/:videoId/uploads/:uploadId'
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+  - key: Content-Type
+    value: application/json
+  - key: x-trace-id
+    value: 0194b7d2-9999-7f00-8000-000000000005
+  body:
+    type: json
+    content: |-
+      {
+        "uploadId": "0194b7d2-8a40-7c1e-9a21-000000000030",
+        "provider": "s3",
+        "strategy": "multipart",
+        "status": "uploading",
+        "expiresAt": "2026-12-30T09:30:00.000Z",
+        "uploadedParts": [
+          {
+            "partNumber": 1,
+            "etag": "\"etag-1\"",
+            "sizeBytes": 10485760
+          }
+        ]
+      }
+order: 1000

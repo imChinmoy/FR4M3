@@ -1,0 +1,18 @@
+$kind: http-example
+name: 204 No Content
+request:
+  method: POST
+  url: '{{base_url}}/api/v1/auth/logout'
+  headers:
+  - key: Origin
+    value: '{{origin}}'
+response:
+  statusCode: 204
+  statusText: No Content
+  headers:
+  - key: x-trace-id
+    value: 0194b7d2-9999-7f00-8000-000000000005
+  body:
+    type: text
+    content: ''
+order: 1000

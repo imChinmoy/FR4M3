@@ -1,0 +1,21 @@
+$kind: http-request
+name: GET /api/v1/videos/:videoId/processing
+description: Reads authoritative processing status, transcode job attempts/errors, and ready `video_renditions` directly from
+  PostgreSQL. Returns `404 VIDEO_NOT_FOUND` for private videos when caller is neither owner nor `admin`.
+method: GET
+url: '{{base_url}}/api/v1/videos/:videoId/processing'
+order: 1000
+pathVariables:
+- key: videoId
+  value: '{{videoId}}'
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: |-
+    pm.test('status is 200', () => pm.response.to.have.status(200));
+    const body = pm.response.json();
+    pm.test('has jobs and renditions arrays', () => {
+      pm.expect(body.jobs).to.be.an('array');
+      pm.expect(body.renditions).to.be.an('array');
+    });
+examples: ./.resources/processing-status.resources/examples

@@ -1,0 +1,28 @@
+$kind: http-request
+name: PATCH /api/v1/videos/:videoId
+description: Updates video metadata (`title`, `description`, `visibility`). At least one field must be provided. Owner or
+  `admin` only.
+method: PATCH
+url: '{{base_url}}/api/v1/videos/:videoId'
+order: 4000
+headers:
+- key: Content-Type
+  value: application/json
+pathVariables:
+- key: videoId
+  value: '{{videoId}}'
+  description: Video UUIDv7
+body:
+  type: json
+  content: |-
+    {
+      "title": "Audit Lecture 1 (Updated)",
+      "visibility": "public"
+    }
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: |-
+    pm.test('status is 200', () => pm.response.to.have.status(200));
+    pm.test('visibility updated', () => pm.expect(pm.response.json().video.visibility).to.eql('public'));
+examples: ./.resources/videos-update.resources/examples

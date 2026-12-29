@@ -1,0 +1,24 @@
+$kind: http-example
+name: 409 Conflict (Invalid State Transition)
+request:
+  method: DELETE
+  url: '{{base_url}}/api/v1/videos/:videoId'
+response:
+  statusCode: 409
+  statusText: Conflict
+  headers:
+  - key: Content-Type
+    value: application/json
+  - key: x-trace-id
+    value: 0194b7d2-9999-7f00-8000-000000000005
+  body:
+    type: json
+    content: |-
+      {
+        "error": {
+          "code": "INVALID_STATE_TRANSITION",
+          "message": "Cannot delete video in status \"uploading\".",
+          "traceId": "0194b7d2-9999-7f00-8000-000000000005"
+        }
+      }
+order: 2000

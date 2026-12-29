@@ -1,0 +1,42 @@
+$kind: http-example
+name: 201 Created (Cloudinary direct_signed)
+request:
+  method: POST
+  url: '{{base_url}}/api/v1/videos/:videoId/uploads'
+  headers:
+  - key: Content-Type
+    value: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "expectedSizeBytes": 12582912,
+        "contentType": "video/mp4",
+        "initialPartCount": 2
+      }
+response:
+  statusCode: 201
+  statusText: Created
+  headers:
+  - key: Content-Type
+    value: application/json
+  - key: x-trace-id
+    value: 0194b7d2-9999-7f00-8000-000000000005
+  body:
+    type: json
+    content: |-
+      {
+        "uploadId": "0194b7d2-8a40-7c1e-9a21-000000000030",
+        "provider": "cloudinary",
+        "strategy": "direct_signed",
+        "expiresAt": "2026-12-30T09:30:00.000Z",
+        "uploadUrl": "https://api.cloudinary.com/v1_1/<cloudName>/video/upload",
+        "fields": {
+          "api_key": "<api_key>",
+          "public_id": "fr4m3/originals/<videoId>/1/source",
+          "signature": "<sha1-hex>",
+          "timestamp": "1798276543",
+          "type": "authenticated"
+        }
+      }
+order: 2000
