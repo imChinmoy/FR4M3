@@ -17,6 +17,7 @@
     "compose:down": "docker compose -f infra/docker/docker-compose.yml down",
     "compose:logs": "docker compose -f infra/docker/docker-compose.yml logs -f",
     "dev:api": "pnpm --filter @fr4m3/api dev",
+    "dev:web": "pnpm --filter @fr4m3/web dev",
     "dev:transcoder": "pnpm --filter @fr4m3/transcoder dev"
   },
   "devDependencies": {
