@@ -83,6 +83,10 @@ describe("Cloudinary storage provider", () => {
       request: { strategy: "direct_signed" },
     });
 
+    expect(fetchMock).toHaveBeenCalledWith(
+      "https://api.cloudinary.com/v1_1/demo/resources/video/authenticated/fr4m3%2Foriginals%2Fv1%2F1%2Fsource",
+      expect.objectContaining({ method: "GET" }),
+    );
     expect(verified).toEqual({
       objectKey: "fr4m3/originals/v1/1/source",
       sizeBytes: 12345,

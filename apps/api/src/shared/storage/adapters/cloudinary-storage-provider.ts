@@ -52,7 +52,7 @@ export function createCloudinaryStorageProvider(
 
   async function verifyAsset(params: { objectKey: string }): Promise<VerifiedAsset | null> {
     const publicId = toPublicId(params.objectKey);
-    const url = `https://api.cloudinary.com/v1_1/${encodeURIComponent(config.cloudName)}/resources/video/upload/${encodeURIComponent(publicId)}`;
+    const url = `https://api.cloudinary.com/v1_1/${encodeURIComponent(config.cloudName)}/resources/video/authenticated/${encodeURIComponent(publicId)}`;
 
     const res = await fetchFn(url, {
       method: "GET",
